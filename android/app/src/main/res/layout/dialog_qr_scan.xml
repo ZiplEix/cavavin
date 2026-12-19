@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="460dp"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_modal"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:padding="28dp">
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_marginEnd="10dp"
+            android:contentDescription="QR"
+            android:src="@drawable/ic_qr" />
+
+        <TextView
+            android:id="@+id/qrTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="#FAF4F6"
+            android:textSize="22sp" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/qrHint"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="center"
+        android:text="Scannez ce QR code avec votre téléphone pour lire le code-barres de la bouteille."
+        android:textColor="#A8969F"
+        android:textSize="14sp" />
+
+    <FrameLayout
+        android:layout_width="268dp"
+        android:layout_height="268dp"
+        android:layout_marginTop="20dp"
+        android:background="@drawable/bg_qr_frame"
+        android:padding="12dp">
+
+        <ImageView
+            android:id="@+id/qrImage"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="QR Code" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/qrStatusText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:background="@drawable/bg_pill_meta"
+        android:fontFamily="sans-serif-medium"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="6dp"
+        android:text="En attente du scan sur votre téléphone…"
+        android:textColor="#DFB976"
+        android:textSize="13sp" />
+
+    <TextView
+        android:id="@+id/qrUrlText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="center"
+        android:textColor="#6E5B64"
+        android:textSize="11sp" />
+
+    <TextView
+        android:id="@+id/qrManualBtn"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="20dp"
+        android:background="@drawable/bg_btn_secondary"
+        android:clickable="true"
+        android:focusable="true"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:text="Saisie manuelle (sans scanner)"
+        android:textColor="#FAF4F6"
+        android:textSize="15sp" />
+
+    <TextView
+        android:id="@+id/qrCancelBtn"
+        android:layout_width="wrap_content"
+        android:layout_height="40dp"
+        android:layout_marginTop="8dp"
+        android:clickable="true"
+        android:focusable="true"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:paddingHorizontal="24dp"
+        android:text="Fermer"
+        android:textColor="#9E8C95"
+        android:textSize="15sp" />
+
+</LinearLayout>

@@ -1,0 +1,36 @@
+<resources>
+    <style name="Theme.CaveAVin" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#A8294A</item>
+        <item name="colorPrimaryVariant">#781933</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#DFB976</item>
+        <item name="android:windowBackground">#0F0B0D</item>
+        <item name="android:statusBarColor">#0F0B0D</item>
+        <item name="android:navigationBarColor">#0F0B0D</item>
+        <item name="android:textColorPrimary">#FAF4F6</item>
+        <item name="android:textColorSecondary">#A8969F</item>
+    </style>
+
+    <style name="FieldLabel">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">5dp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.06</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:textColor">#9C8892</item>
+        <item name="android:textSize">11sp</item>
+    </style>
+
+    <style name="ModernInput">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">46dp</item>
+        <item name="android:background">@drawable/bg_input</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:textColor">#FAF4F6</item>
+        <item name="android:textColorHint">#6E5B64</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+</resources>

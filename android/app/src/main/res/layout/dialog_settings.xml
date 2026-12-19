@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="480dp"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_modal"
+    android:orientation="vertical"
+    android:padding="26dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:fontFamily="sans-serif-medium"
+        android:text="Paramètres"
+        android:textColor="#FAF4F6"
+        android:textSize="22sp" />
+
+    <TextView
+        style="@style/FieldLabel"
+        android:layout_marginTop="18dp"
+        android:text="URL du serveur Go" />
+
+    <EditText
+        android:id="@+id/serverUrlInput"
+        style="@style/ModernInput"
+        android:hint="https://cave.mondomaine.fr"
+        android:inputType="textUri" />
+
+    <CheckBox
+        android:id="@+id/showEmptyCheck"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:buttonTint="#A8294A"
+        android:text="Afficher les bouteilles épuisées (quantité = 0)"
+        android:textColor="#D9CAD1"
+        android:textSize="15sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="22dp"
+        android:gravity="end"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/settingsCancelBtn"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:layout_marginEnd="10dp"
+            android:background="@drawable/bg_btn_secondary"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:paddingHorizontal="20dp"
+            android:text="Annuler"
+            android:textColor="#D9CAD1"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/settingsSaveBtn"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_btn_primary"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:paddingHorizontal="24dp"
+            android:text="Enregistrer"
+            android:textColor="#FFFFFF"
+            android:textSize="15sp" />
+    </LinearLayout>
+
+</LinearLayout>

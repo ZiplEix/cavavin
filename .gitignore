@@ -1,0 +1,21 @@
+# OS / Editor
+.DS_Store
+.idea/
+*.iml
+.vscode/
+
+# Go backend
+backend/bin/
+backend/server
+backend/caveavin
+backend/*.db
+backend/*.db-shm
+backend/*.db-wal
+
+# Android
+android/.gradle/
+android/local.properties
+android/build/
+android/app/build/
+android/captures/
+android/*.apk

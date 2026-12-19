@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Cave à Vin</string>
+    <string name="welcome_subtitle">Tablette prête — API Go &amp; Kotlin configurés</string>
+</resources>

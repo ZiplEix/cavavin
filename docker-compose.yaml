@@ -1,0 +1,23 @@
+services:
+  caveavin:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: caveavin
+    restart: unless-stopped
+    volumes:
+      - caveavin_data:/app/data
+    environment:
+      - TZ=Europe/Paris
+      # Optionnel : forcer l'URL publique HTTPS utilisée dans les QR codes
+      # (sinon détectée automatiquement via X-Forwarded-Proto / X-Forwarded-Host)
+      # - PUBLIC_BASE_URL=https://cave.exemple.fr
+    networks:
+      - dokploy-network
+
+volumes:
+  caveavin_data:
+
+networks:
+  dokploy-network:
+    external: true
