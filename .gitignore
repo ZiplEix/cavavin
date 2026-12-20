@@ -1,5 +1,6 @@
 # OS / Editor
 .DS_Store
+.env
 .idea/
 *.iml
 .vscode/

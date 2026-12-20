@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -12,12 +14,16 @@ import (
 
 	"caveavin/backend/internal/model"
 
+	"golang.org/x/crypto/bcrypt"
 	_ "modernc.org/sqlite"
 )
 
 var (
-	ErrNotFound     = errors.New("bottle not found")
-	ErrInvalidInput = errors.New("invalid input")
+	ErrNotFound           = errors.New("not found")
+	ErrInvalidInput       = errors.New("invalid input")
+	ErrUnauthorized       = errors.New("invalid credentials")
+	ErrUsernameTaken      = errors.New("username already exists")
+	ErrCannotDeleteAdmin  = errors.New("cannot delete the last admin account")
 )
 
 type SQLiteStore struct {
@@ -58,8 +64,37 @@ func (s *SQLiteStore) Close() error {
 
 func (s *SQLiteStore) migrate() error {
 	const schema = `
+CREATE TABLE IF NOT EXISTS users (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	username TEXT NOT NULL UNIQUE,
+	display_name TEXT NOT NULL,
+	password_hash TEXT NOT NULL,
+	role TEXT NOT NULL DEFAULT 'user',
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS auth_sessions (
+	token TEXT PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	created_at TEXT NOT NULL,
+	expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_auth_sessions_user_id ON auth_sessions(user_id);
+
+CREATE TABLE IF NOT EXISTS account_requests (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	name TEXT NOT NULL,
+	desired_username TEXT NOT NULL DEFAULT '',
+	message TEXT NOT NULL DEFAULT '',
+	status TEXT NOT NULL DEFAULT 'pending',
+	webhook_sent INTEGER NOT NULL DEFAULT 0,
+	created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS bottles (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	user_id INTEGER NOT NULL DEFAULT 1,
 	barcode TEXT NOT NULL DEFAULT '',
 	name TEXT NOT NULL,
 	display_name TEXT NOT NULL DEFAULT '',
@@ -84,13 +119,386 @@ CREATE INDEX IF NOT EXISTS idx_bottles_barcode ON bottles(barcode);
 CREATE INDEX IF NOT EXISTS idx_bottles_color ON bottles(color);
 CREATE INDEX IF NOT EXISTS idx_bottles_quantity ON bottles(quantity);
 `
-	_, err := s.db.Exec(schema)
+	if _, err := s.db.Exec(schema); err != nil {
+		return err
+	}
+
+	// Backward-compatible migration if bottles existed before user_id was added
+	hasUserID, err := s.columnExists("bottles", "user_id")
+	if err != nil {
+		return err
+	}
+	if !hasUserID {
+		if _, err := s.db.Exec(`ALTER TABLE bottles ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1`); err != nil {
+			return fmt.Errorf("add user_id to bottles: %w", err)
+		}
+	}
+
+	if _, err := s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_bottles_user_id ON bottles(user_id)`); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_bottles_user_barcode ON bottles(user_id, barcode)`); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *SQLiteStore) columnExists(table, column string) (bool, error) {
+	rows, err := s.db.Query(fmt.Sprintf("PRAGMA table_info(%s)", table))
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var cid int
+		var name, colType string
+		var notNull, pk int
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &colType, &notNull, &dflt, &pk); err != nil {
+			return false, err
+		}
+		if name == column {
+			return true, nil
+		}
+	}
+	return false, rows.Err()
+}
+
+// --- Users & Auth ---
+
+func (s *SQLiteStore) EnsureBootstrapAdmin(ctx context.Context, username, displayName, password string) (bool, error) {
+	var count int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&count); err != nil {
+		return false, err
+	}
+	if count > 0 {
+		return false, nil
+	}
+
+	username = normalizeUsername(username)
+	if username == "" {
+		username = "admin"
+	}
+	displayName = strings.TrimSpace(displayName)
+	if displayName == "" {
+		displayName = "Administrateur"
+	}
+	if _, err := s.CreateUser(ctx, username, displayName, password, model.RoleAdmin); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (s *SQLiteStore) CreateUser(ctx context.Context, username, displayName, password, role string) (model.User, error) {
+	username = normalizeUsername(username)
+	displayName = strings.TrimSpace(displayName)
+	if username == "" {
+		return model.User{}, fmt.Errorf("%w: username is required", ErrInvalidInput)
+	}
+	if len(password) < 4 {
+		return model.User{}, fmt.Errorf("%w: password must be at least 4 characters", ErrInvalidInput)
+	}
+	if displayName == "" {
+		displayName = username
+	}
+	if role != model.RoleAdmin && role != model.RoleUser {
+		role = model.RoleUser
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return model.User{}, fmt.Errorf("hash password: %w", err)
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339)
+	res, err := s.db.ExecContext(ctx, `
+INSERT INTO users (username, display_name, password_hash, role, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?)`,
+		username, displayName, string(hash), role, now, now,
+	)
+	if err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "unique") {
+			return model.User{}, ErrUsernameTaken
+		}
+		return model.User{}, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return model.User{}, err
+	}
+	return s.GetUser(ctx, id)
+}
+
+func (s *SQLiteStore) Authenticate(ctx context.Context, username, password string) (model.User, error) {
+	username = normalizeUsername(username)
+	if username == "" || password == "" {
+		return model.User{}, ErrUnauthorized
+	}
+
+	var u model.User
+	var hash string
+	err := s.db.QueryRowContext(ctx, `
+SELECT id, username, display_name, password_hash, role, created_at, updated_at
+FROM users WHERE username = ?`, username).Scan(
+		&u.ID, &u.Username, &u.DisplayName, &hash, &u.Role, &u.CreatedAt, &u.UpdatedAt,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return model.User{}, ErrUnauthorized
+	}
+	if err != nil {
+		return model.User{}, err
+	}
+
+	if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)); err != nil {
+		return model.User{}, ErrUnauthorized
+	}
+	return u, nil
+}
+
+func (s *SQLiteStore) GetUser(ctx context.Context, id int64) (model.User, error) {
+	var u model.User
+	err := s.db.QueryRowContext(ctx, `
+SELECT u.id, u.username, u.display_name, u.role,
+       COALESCE(SUM(b.quantity), 0) AS bottle_count,
+       COUNT(b.id) AS ref_count,
+       u.created_at, u.updated_at
+FROM users u
+LEFT JOIN bottles b ON b.user_id = u.id AND b.quantity > 0
+WHERE u.id = ?
+GROUP BY u.id`, id).Scan(
+		&u.ID, &u.Username, &u.DisplayName, &u.Role,
+		&u.BottleCount, &u.RefCount, &u.CreatedAt, &u.UpdatedAt,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return model.User{}, ErrNotFound
+	}
+	return u, err
+}
+
+func (s *SQLiteStore) ListUsers(ctx context.Context) ([]model.User, error) {
+	rows, err := s.db.QueryContext(ctx, `
+SELECT u.id, u.username, u.display_name, u.role,
+       COALESCE(SUM(CASE WHEN b.quantity > 0 THEN b.quantity ELSE 0 END), 0) AS bottle_count,
+       COUNT(CASE WHEN b.quantity > 0 THEN 1 END) AS ref_count,
+       u.created_at, u.updated_at
+FROM users u
+LEFT JOIN bottles b ON b.user_id = u.id
+GROUP BY u.id
+ORDER BY CASE WHEN u.role = 'admin' THEN 0 ELSE 1 END, u.created_at ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	users := make([]model.User, 0)
+	for rows.Next() {
+		var u model.User
+		if err := rows.Scan(
+			&u.ID, &u.Username, &u.DisplayName, &u.Role,
+			&u.BottleCount, &u.RefCount, &u.CreatedAt, &u.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		users = append(users, u)
+	}
+	return users, rows.Err()
+}
+
+func (s *SQLiteStore) UpdateUserPassword(ctx context.Context, id int64, newPassword string) error {
+	if len(newPassword) < 4 {
+		return fmt.Errorf("%w: password must be at least 4 characters", ErrInvalidInput)
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	res, err := s.db.ExecContext(ctx, `UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?`, string(hash), now, id)
+	if err != nil {
+		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *SQLiteStore) DeleteUser(ctx context.Context, id int64) error {
+	u, err := s.GetUser(ctx, id)
+	if err != nil {
+		return err
+	}
+	if u.IsAdmin() {
+		var adminCount int
+		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE role = 'admin'`).Scan(&adminCount); err != nil {
+			return err
+		}
+		if adminCount <= 1 {
+			return ErrCannotDeleteAdmin
+		}
+	}
+
+	// Delete user's bottles and user record
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM bottles WHERE user_id = ?`, id); err != nil {
+		return err
+	}
+	res, err := s.db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *SQLiteStore) CreateAuthSession(ctx context.Context, userID int64, ttl time.Duration) (string, time.Time, error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", time.Time{}, err
+	}
+	token := hex.EncodeToString(raw)
+	now := time.Now().UTC()
+	exp := now.Add(ttl)
+
+	_, err := s.db.ExecContext(ctx, `
+INSERT INTO auth_sessions (token, user_id, created_at, expires_at)
+VALUES (?, ?, ?, ?)`, token, userID, now.Format(time.RFC3339), exp.Format(time.RFC3339))
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	return token, exp, nil
+}
+
+func (s *SQLiteStore) GetUserByToken(ctx context.Context, token string) (model.User, error) {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return model.User{}, ErrUnauthorized
+	}
+
+	var userID int64
+	var expiresRaw string
+	err := s.db.QueryRowContext(ctx, `SELECT user_id, expires_at FROM auth_sessions WHERE token = ?`, token).Scan(&userID, &expiresRaw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return model.User{}, ErrUnauthorized
+	}
+	if err != nil {
+		return model.User{}, err
+	}
+
+	exp, err := time.Parse(time.RFC3339, expiresRaw)
+	if err == nil && time.Now().UTC().After(exp) {
+		_, _ = s.db.ExecContext(ctx, `DELETE FROM auth_sessions WHERE token = ?`, token)
+		return model.User{}, ErrUnauthorized
+	}
+
+	u, err := s.GetUser(ctx, userID)
+	if errors.Is(err, ErrNotFound) {
+		return model.User{}, ErrUnauthorized
+	}
+	return u, err
+}
+
+func (s *SQLiteStore) DeleteAuthSession(ctx context.Context, token string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM auth_sessions WHERE token = ?`, token)
 	return err
 }
 
-func (s *SQLiteStore) ListBottles(ctx context.Context, f model.BottleFilter) ([]model.Bottle, error) {
-	var where []string
-	var args []any
+// --- Account Requests ---
+
+func (s *SQLiteStore) CreateAccountRequest(ctx context.Context, name, desiredUsername, message string, webhookSent bool) (model.AccountRequest, error) {
+	name = strings.TrimSpace(name)
+	desiredUsername = normalizeUsername(desiredUsername)
+	message = strings.TrimSpace(message)
+	if name == "" {
+		return model.AccountRequest{}, fmt.Errorf("%w: name is required", ErrInvalidInput)
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339)
+	sentInt := 0
+	if webhookSent {
+		sentInt = 1
+	}
+
+	res, err := s.db.ExecContext(ctx, `
+INSERT INTO account_requests (name, desired_username, message, status, webhook_sent, created_at)
+VALUES (?, ?, ?, ?, ?, ?)`,
+		name, desiredUsername, message, model.RequestStatusPending, sentInt, now,
+	)
+	if err != nil {
+		return model.AccountRequest{}, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return model.AccountRequest{}, err
+	}
+	return model.AccountRequest{
+		ID:              id,
+		Name:            name,
+		DesiredUsername: desiredUsername,
+		Message:         message,
+		Status:          model.RequestStatusPending,
+		WebhookSent:     webhookSent,
+		CreatedAt:       now,
+	}, nil
+}
+
+func (s *SQLiteStore) ListAccountRequests(ctx context.Context) ([]model.AccountRequest, error) {
+	rows, err := s.db.QueryContext(ctx, `
+SELECT id, name, desired_username, message, status, webhook_sent, created_at
+FROM account_requests
+ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END, id DESC
+LIMIT 100`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]model.AccountRequest, 0)
+	for rows.Next() {
+		var r model.AccountRequest
+		var sent int
+		if err := rows.Scan(&r.ID, &r.Name, &r.DesiredUsername, &r.Message, &r.Status, &sent, &r.CreatedAt); err != nil {
+			return nil, err
+		}
+		r.WebhookSent = sent != 0
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *SQLiteStore) UpdateAccountRequestStatus(ctx context.Context, id int64, status string) error {
+	if status != model.RequestStatusPending && status != model.RequestStatusApproved && status != model.RequestStatusRejected {
+		return fmt.Errorf("%w: invalid status", ErrInvalidInput)
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE account_requests SET status = ? WHERE id = ?`, status, id)
+	if err != nil {
+		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// --- Bottles (strictly isolated per userID) ---
+
+func (s *SQLiteStore) ListBottles(ctx context.Context, userID int64, f model.BottleFilter) ([]model.Bottle, error) {
+	where := []string{"user_id = ?"}
+	args := []any{userID}
 
 	if f.InStockOnly {
 		where = append(where, "quantity > 0")
@@ -118,14 +526,11 @@ func (s *SQLiteStore) ListBottles(ctx context.Context, f model.BottleFilter) ([]
 	}
 
 	query := `
-SELECT id, barcode, name, display_name, producer, color, region, vintage,
+SELECT id, user_id, barcode, name, display_name, producer, color, region, vintage,
        quantity, location, gifted_by, purchase_date, price_cents,
        drink_from, drink_until, notes, image_url, created_at, updated_at
-FROM bottles`
-	if len(where) > 0 {
-		query += " WHERE " + strings.Join(where, " AND ")
-	}
-	query += " ORDER BY CASE WHEN quantity > 0 THEN 0 ELSE 1 END, updated_at DESC, id DESC"
+FROM bottles WHERE ` + strings.Join(where, " AND ") + `
+ORDER BY CASE WHEN quantity > 0 THEN 0 ELSE 1 END, updated_at DESC, id DESC`
 
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -144,12 +549,12 @@ FROM bottles`
 	return bottles, rows.Err()
 }
 
-func (s *SQLiteStore) GetBottle(ctx context.Context, id int64) (model.Bottle, error) {
+func (s *SQLiteStore) GetBottle(ctx context.Context, userID, id int64) (model.Bottle, error) {
 	row := s.db.QueryRowContext(ctx, `
-SELECT id, barcode, name, display_name, producer, color, region, vintage,
+SELECT id, user_id, barcode, name, display_name, producer, color, region, vintage,
        quantity, location, gifted_by, purchase_date, price_cents,
        drink_from, drink_until, notes, image_url, created_at, updated_at
-FROM bottles WHERE id = ?`, id)
+FROM bottles WHERE id = ? AND user_id = ?`, id, userID)
 
 	b, err := scanBottle(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -158,19 +563,19 @@ FROM bottles WHERE id = ?`, id)
 	return b, err
 }
 
-func (s *SQLiteStore) FindByBarcode(ctx context.Context, barcode string) ([]model.Bottle, error) {
+func (s *SQLiteStore) FindByBarcode(ctx context.Context, userID int64, barcode string) ([]model.Bottle, error) {
 	barcode = strings.TrimSpace(barcode)
 	if barcode == "" {
 		return []model.Bottle{}, nil
 	}
 
 	rows, err := s.db.QueryContext(ctx, `
-SELECT id, barcode, name, display_name, producer, color, region, vintage,
+SELECT id, user_id, barcode, name, display_name, producer, color, region, vintage,
        quantity, location, gifted_by, purchase_date, price_cents,
        drink_from, drink_until, notes, image_url, created_at, updated_at
 FROM bottles
-WHERE barcode = ?
-ORDER BY CASE WHEN quantity > 0 THEN 0 ELSE 1 END, vintage DESC, updated_at DESC`, barcode)
+WHERE user_id = ? AND barcode = ?
+ORDER BY CASE WHEN quantity > 0 THEN 0 ELSE 1 END, vintage DESC, updated_at DESC`, userID, barcode)
 	if err != nil {
 		return nil, err
 	}
@@ -187,8 +592,9 @@ ORDER BY CASE WHEN quantity > 0 THEN 0 ELSE 1 END, vintage DESC, updated_at DESC
 	return bottles, rows.Err()
 }
 
-func (s *SQLiteStore) CreateBottle(ctx context.Context, b model.Bottle) (model.Bottle, error) {
+func (s *SQLiteStore) CreateBottle(ctx context.Context, userID int64, b model.Bottle) (model.Bottle, error) {
 	b = normalizeBottle(b)
+	b.UserID = userID
 	if err := validateBottle(b); err != nil {
 		return model.Bottle{}, err
 	}
@@ -196,11 +602,11 @@ func (s *SQLiteStore) CreateBottle(ctx context.Context, b model.Bottle) (model.B
 	now := time.Now().UTC().Format(time.RFC3339)
 	res, err := s.db.ExecContext(ctx, `
 INSERT INTO bottles (
-	barcode, name, display_name, producer, color, region, vintage,
+	user_id, barcode, name, display_name, producer, color, region, vintage,
 	quantity, location, gifted_by, purchase_date, price_cents,
 	drink_from, drink_until, notes, image_url, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		b.Barcode, b.Name, b.DisplayName, b.Producer, b.Color, b.Region, nullableInt(b.Vintage),
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		userID, b.Barcode, b.Name, b.DisplayName, b.Producer, b.Color, b.Region, nullableInt(b.Vintage),
 		b.Quantity, b.Location, b.GiftedBy, b.PurchaseDate, nullableInt(b.PriceCents),
 		nullableInt(b.DrinkFrom), nullableInt(b.DrinkUntil), b.Notes, b.ImageURL, now, now,
 	)
@@ -211,10 +617,10 @@ INSERT INTO bottles (
 	if err != nil {
 		return model.Bottle{}, err
 	}
-	return s.GetBottle(ctx, id)
+	return s.GetBottle(ctx, userID, id)
 }
 
-func (s *SQLiteStore) UpdateBottle(ctx context.Context, id int64, b model.Bottle) (model.Bottle, error) {
+func (s *SQLiteStore) UpdateBottle(ctx context.Context, userID, id int64, b model.Bottle) (model.Bottle, error) {
 	b = normalizeBottle(b)
 	if err := validateBottle(b); err != nil {
 		return model.Bottle{}, err
@@ -226,11 +632,11 @@ UPDATE bottles SET
 	barcode = ?, name = ?, display_name = ?, producer = ?, color = ?, region = ?,
 	vintage = ?, quantity = ?, location = ?, gifted_by = ?, purchase_date = ?,
 	price_cents = ?, drink_from = ?, drink_until = ?, notes = ?, image_url = ?, updated_at = ?
-WHERE id = ?`,
+WHERE id = ? AND user_id = ?`,
 		b.Barcode, b.Name, b.DisplayName, b.Producer, b.Color, b.Region,
 		nullableInt(b.Vintage), b.Quantity, b.Location, b.GiftedBy, b.PurchaseDate,
 		nullableInt(b.PriceCents), nullableInt(b.DrinkFrom), nullableInt(b.DrinkUntil),
-		b.Notes, b.ImageURL, now, id,
+		b.Notes, b.ImageURL, now, id, userID,
 	)
 	if err != nil {
 		return model.Bottle{}, err
@@ -242,15 +648,15 @@ WHERE id = ?`,
 	if affected == 0 {
 		return model.Bottle{}, ErrNotFound
 	}
-	return s.GetBottle(ctx, id)
+	return s.GetBottle(ctx, userID, id)
 }
 
-func (s *SQLiteStore) AdjustQuantity(ctx context.Context, id int64, delta int) (model.Bottle, error) {
+func (s *SQLiteStore) AdjustQuantity(ctx context.Context, userID, id int64, delta int) (model.Bottle, error) {
 	now := time.Now().UTC().Format(time.RFC3339)
 	res, err := s.db.ExecContext(ctx, `
 UPDATE bottles
 SET quantity = MAX(0, quantity + ?), updated_at = ?
-WHERE id = ?`, delta, now, id)
+WHERE id = ? AND user_id = ?`, delta, now, id, userID)
 	if err != nil {
 		return model.Bottle{}, err
 	}
@@ -261,11 +667,11 @@ WHERE id = ?`, delta, now, id)
 	if affected == 0 {
 		return model.Bottle{}, ErrNotFound
 	}
-	return s.GetBottle(ctx, id)
+	return s.GetBottle(ctx, userID, id)
 }
 
-func (s *SQLiteStore) DeleteBottle(ctx context.Context, id int64) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM bottles WHERE id = ?`, id)
+func (s *SQLiteStore) DeleteBottle(ctx context.Context, userID, id int64) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM bottles WHERE id = ? AND user_id = ?`, id, userID)
 	if err != nil {
 		return err
 	}
@@ -288,7 +694,7 @@ func scanBottle(r rowScanner) (model.Bottle, error) {
 	var vintage, priceCents, drinkFrom, drinkUntil sql.NullInt64
 
 	err := r.Scan(
-		&b.ID, &b.Barcode, &b.Name, &b.DisplayName, &b.Producer, &b.Color, &b.Region, &vintage,
+		&b.ID, &b.UserID, &b.Barcode, &b.Name, &b.DisplayName, &b.Producer, &b.Color, &b.Region, &vintage,
 		&b.Quantity, &b.Location, &b.GiftedBy, &b.PurchaseDate, &priceCents,
 		&drinkFrom, &drinkUntil, &b.Notes, &b.ImageURL, &b.CreatedAt, &b.UpdatedAt,
 	)
@@ -300,6 +706,10 @@ func scanBottle(r rowScanner) (model.Bottle, error) {
 	b.DrinkFrom = fromNullInt(drinkFrom)
 	b.DrinkUntil = fromNullInt(drinkUntil)
 	return b, nil
+}
+
+func normalizeUsername(u string) string {
+	return strings.ToLower(strings.TrimSpace(u))
 }
 
 func normalizeBottle(b model.Bottle) model.Bottle {

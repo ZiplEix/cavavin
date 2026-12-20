@@ -56,6 +56,18 @@ data class BarcodeLookup(
     val existingBottles: List<Bottle>
 )
 
+data class UserInfo(
+    val id: Long,
+    val username: String,
+    val displayName: String,
+    val role: String
+)
+
+data class LoginResult(
+    val token: String,
+    val user: UserInfo
+)
+
 data class ScanSession(
     val id: String,
     val mode: String,

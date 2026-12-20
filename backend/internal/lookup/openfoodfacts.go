@@ -13,7 +13,7 @@ import (
 )
 
 type LocalFinder interface {
-	FindByBarcode(ctx context.Context, barcode string) ([]model.Bottle, error)
+	FindByBarcode(ctx context.Context, userID int64, barcode string) ([]model.Bottle, error)
 }
 
 type Service struct {
@@ -37,7 +37,7 @@ func (s *Service) WithBaseURL(baseURL string) *Service {
 	return s
 }
 
-func (s *Service) Lookup(ctx context.Context, barcode string) (model.BarcodeLookup, error) {
+func (s *Service) Lookup(ctx context.Context, userID int64, barcode string) (model.BarcodeLookup, error) {
 	ean := strings.TrimSpace(barcode)
 	result := model.BarcodeLookup{
 		Barcode:         ean,
@@ -49,7 +49,7 @@ func (s *Service) Lookup(ctx context.Context, barcode string) (model.BarcodeLook
 	}
 
 	if s.local != nil {
-		existing, err := s.local.FindByBarcode(ctx, ean)
+		existing, err := s.local.FindByBarcode(ctx, userID, ean)
 		if err != nil {
 			return result, err
 		}

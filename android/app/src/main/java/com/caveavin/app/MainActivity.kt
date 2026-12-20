@@ -12,6 +12,7 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -22,6 +23,7 @@ import com.caveavin.app.data.ApiClient
 import com.caveavin.app.data.BarcodeLookup
 import com.caveavin.app.data.Bottle
 import com.caveavin.app.data.ServerPrefs
+import com.caveavin.app.data.UnauthorizedException
 import com.caveavin.app.data.WineColor
 import com.caveavin.app.databinding.ActivityMainBinding
 import com.caveavin.app.databinding.DialogBottleFormBinding
@@ -56,12 +58,14 @@ class MainActivity : AppCompatActivity() {
         enableImmersiveMode()
 
         prefs = ServerPrefs(this)
-        api = ApiClient { prefs.baseUrl }
+        api = ApiClient({ prefs.baseUrl }, { prefs.authToken })
 
+        setupAuthUi()
         setupList()
         setupColorFilters()
         setupActions()
-        loadBottles()
+
+        refreshScreenState()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -80,6 +84,135 @@ class MainActivity : AppCompatActivity() {
                 or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
             )
     }
+
+    private fun hideKeyboard() {
+        currentFocus?.let { v ->
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.hideSoftInputFromWindow(v.windowToken, 0)
+            v.clearFocus()
+        }
+    }
+
+    // ==================== AUTH SCREEN ====================
+
+    private fun setupAuthUi() {
+        fun selectTab(isLogin: Boolean) {
+            binding.loginPanel.visibility = if (isLogin) View.VISIBLE else View.GONE
+            binding.requestPanel.visibility = if (isLogin) View.GONE else View.VISIBLE
+            binding.authStatusText.visibility = View.GONE
+
+            styleAuthTab(binding.tabLoginBtn, isLogin)
+            styleAuthTab(binding.tabRequestBtn, !isLogin)
+        }
+
+        binding.tabLoginBtn.setOnClickListener { selectTab(true) }
+        binding.tabRequestBtn.setOnClickListener { selectTab(false) }
+        binding.authSettingsBtn.setOnClickListener { openSettingsDialog() }
+
+        binding.loginSubmitBtn.setOnClickListener {
+            val user = binding.loginUsernameInput.text?.toString()?.trim().orEmpty()
+            val pass = binding.loginPasswordInput.text?.toString().orEmpty()
+            if (user.isEmpty() || pass.isEmpty()) {
+                showAuthStatus("Entrez votre identifiant et mot de passe.", isError = true)
+                return@setOnClickListener
+            }
+            hideKeyboard()
+            showAuthStatus("Connexion en cours…", isError = false)
+            lifecycleScope.launch {
+                runCatching { api.login(user, pass) }
+                    .onSuccess { res ->
+                        prefs.saveLogin(res)
+                        binding.loginPasswordInput.setText("")
+                        binding.authStatusText.visibility = View.GONE
+                        refreshScreenState()
+                    }
+                    .onFailure { err ->
+                        showAuthStatus(err.message ?: "Connexion impossible", isError = true)
+                    }
+            }
+        }
+
+        binding.reqSubmitBtn.setOnClickListener {
+            val name = binding.reqNameInput.text?.toString()?.trim().orEmpty()
+            val desired = binding.reqUsernameInput.text?.toString()?.trim().orEmpty()
+            val msg = binding.reqMessageInput.text?.toString()?.trim().orEmpty()
+            if (name.isEmpty()) {
+                showAuthStatus("Indiquez au moins votre prénom ou le nom de votre cave.", isError = true)
+                return@setOnClickListener
+            }
+            hideKeyboard()
+            showAuthStatus("Envoi de la demande…", isError = false)
+            lifecycleScope.launch {
+                runCatching { api.requestAccount(name, desired, msg) }
+                    .onSuccess {
+                        binding.reqNameInput.setText("")
+                        binding.reqUsernameInput.setText("")
+                        binding.reqMessageInput.setText("")
+                        showAuthStatus(
+                            "Demande envoyée ! L'administrateur a été prévenu sur Discord et va créer votre compte.",
+                            isError = false
+                        )
+                    }
+                    .onFailure { err ->
+                        showAuthStatus("Erreur : ${err.message}", isError = true)
+                    }
+            }
+        }
+
+        selectTab(true)
+    }
+
+    private fun styleAuthTab(tv: TextView, active: Boolean) {
+        tv.background = GradientDrawable().apply {
+            cornerRadius = dp(10).toFloat()
+            setColor(if (active) 0xFFA8294A.toInt() else Color.TRANSPARENT)
+        }
+        tv.setTextColor(if (active) Color.WHITE else 0xFFA8969F.toInt())
+    }
+
+    private fun showAuthStatus(text: String, isError: Boolean) {
+        binding.authStatusText.visibility = View.VISIBLE
+        binding.authStatusText.text = text
+        binding.authStatusText.setTextColor(if (isError) 0xFFFF9AA8.toInt() else 0xFF8FE3B5.toInt())
+    }
+
+    private fun refreshScreenState() {
+        binding.authServerHint.text = "Serveur : ${prefs.baseUrl}"
+        if (prefs.isLoggedIn) {
+            binding.authView.visibility = View.GONE
+            binding.cellarView.visibility = View.VISIBLE
+            updateHeaderTitle()
+            loadBottles()
+            lifecycleScope.launch {
+                runCatching { api.me() }
+                    .onSuccess { u ->
+                        prefs.displayName = u.displayName
+                        prefs.username = u.username
+                        prefs.role = u.role
+                        updateHeaderTitle()
+                    }
+                    .onFailure { err ->
+                        if (err is UnauthorizedException) handleUnauthorized()
+                    }
+            }
+        } else {
+            binding.cellarView.visibility = View.GONE
+            binding.authView.visibility = View.VISIBLE
+        }
+    }
+
+    private fun updateHeaderTitle() {
+        val name = prefs.displayName.ifBlank { prefs.username }
+        binding.headerTitle.text = if (name.isNotBlank()) "Cave de $name" else "Ma Cave à Vin"
+    }
+
+    private fun handleUnauthorized() {
+        prefs.clearAuth()
+        toast("Session expirée, veuillez vous reconnecter")
+        refreshScreenState()
+    }
+
+    // ==================== CELLAR LIST & FILTERS ====================
 
     private fun setupList() {
         adapter = BottleAdapter(
@@ -193,6 +326,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadBottles() {
+        if (!prefs.isLoggedIn) return
         val query = binding.searchInput.text?.toString().orEmpty()
         lifecycleScope.launch {
             runCatching {
@@ -209,6 +343,10 @@ class MainActivity : AppCompatActivity() {
                 adapter.submitList(res.bottles)
                 binding.emptyContainer.visibility = if (res.bottles.isEmpty()) View.VISIBLE else View.GONE
             }.onFailure { err ->
+                if (err is UnauthorizedException) {
+                    handleUnauthorized()
+                    return@onFailure
+                }
                 binding.errorBanner.visibility = View.VISIBLE
                 binding.errorBanner.text =
                     "Serveur injoignable (${prefs.baseUrl}) : ${err.message}. Touchez l'icône paramètres en haut à droite."
@@ -221,7 +359,10 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             runCatching { api.adjustQuantity(bottle.id, delta) }
                 .onSuccess { loadBottles() }
-                .onFailure { toast("Erreur : ${it.message}") }
+                .onFailure { err ->
+                    if (err is UnauthorizedException) handleUnauthorized()
+                    else toast("Erreur : ${err.message}")
+                }
         }
     }
 
@@ -247,7 +388,10 @@ class MainActivity : AppCompatActivity() {
     private fun startQrScanSession(mode: String) {
         lifecycleScope.launch {
             val session = runCatching { api.createScanSession(mode) }
-                .onFailure { toast("Impossible de créer la session : ${it.message}") }
+                .onFailure { err ->
+                    if (err is UnauthorizedException) handleUnauthorized()
+                    else toast("Impossible de créer la session : ${err.message}")
+                }
                 .getOrNull() ?: return@launch
 
             val qrBinding = DialogQrScanBinding.inflate(LayoutInflater.from(this@MainActivity))
@@ -294,7 +438,10 @@ class MainActivity : AppCompatActivity() {
     ) {
         lifecycleScope.launch {
             val list = bottlesOverride ?: runCatching { api.listBottles(inStockOnly = true).bottles }
-                .onFailure { toast("Erreur : ${it.message}") }
+                .onFailure { err ->
+                    if (err is UnauthorizedException) handleUnauthorized()
+                    else toast("Erreur : ${err.message}")
+                }
                 .getOrNull() ?: return@launch
 
             if (list.isEmpty()) {
@@ -418,7 +565,6 @@ class MainActivity : AppCompatActivity() {
 
         form.formTitle.text = if (isEdit) "Modifier la bouteille" else "Nouvelle bouteille"
 
-        // Modern color selector pills
         var chosenColor = WineColor.fromApi(seed.color)
         val formColorPills = mutableMapOf<WineColor, Pair<LinearLayout, TextView>>()
 
@@ -438,7 +584,6 @@ class MainActivity : AppCompatActivity() {
         }
         refreshFormColors()
 
-        // Fill fields
         form.inputName.setText(seed.name)
         form.inputDisplayName.setText(seed.displayName)
         form.inputBarcode.setText(seed.barcode)
@@ -492,7 +637,14 @@ class MainActivity : AppCompatActivity() {
                             toast("Code-barres inconnu, complétez manuellement")
                         }
                     }
-                    .onFailure { toast("Erreur recherche : ${it.message}") }
+                    .onFailure { err ->
+                        if (err is UnauthorizedException) {
+                            dialog.dismiss()
+                            handleUnauthorized()
+                        } else {
+                            toast("Erreur recherche : ${err.message}")
+                        }
+                    }
             }
         }
 
@@ -509,7 +661,14 @@ class MainActivity : AppCompatActivity() {
                                     dialog.dismiss()
                                     loadBottles()
                                 }
-                                .onFailure { toast("Erreur : ${it.message}") }
+                                .onFailure { err ->
+                                    if (err is UnauthorizedException) {
+                                        dialog.dismiss()
+                                        handleUnauthorized()
+                                    } else {
+                                        toast("Erreur : ${err.message}")
+                                    }
+                                }
                         }
                     }
                     .setNegativeButton("Annuler", null)
@@ -557,7 +716,14 @@ class MainActivity : AppCompatActivity() {
                 }.onSuccess {
                     dialog.dismiss()
                     loadBottles()
-                }.onFailure { toast("Erreur enregistrement : ${it.message}") }
+                }.onFailure { err ->
+                    if (err is UnauthorizedException) {
+                        dialog.dismiss()
+                        handleUnauthorized()
+                    } else {
+                        toast("Erreur enregistrement : ${err.message}")
+                    }
+                }
             }
         }
     }
@@ -569,6 +735,21 @@ class MainActivity : AppCompatActivity() {
 
         val dialog = showRoundedDialog(form.root)
 
+        if (prefs.isLoggedIn) {
+            form.accountSection.visibility = View.VISIBLE
+            form.accountNameText.text = prefs.displayName.ifBlank { prefs.username }
+            val roleLabel = if (prefs.role == "admin") "Administrateur" else "Membre"
+            form.accountUserText.text = "@${prefs.username} • $roleLabel"
+            form.logoutBtn.setOnClickListener {
+                lifecycleScope.launch {
+                    api.logout()
+                    prefs.clearAuth()
+                    dialog.dismiss()
+                    refreshScreenState()
+                }
+            }
+        }
+
         form.settingsCancelBtn.setOnClickListener { dialog.dismiss() }
         form.settingsSaveBtn.setOnClickListener {
             val url = form.serverUrlInput.text?.toString()?.trim().orEmpty()
@@ -577,7 +758,7 @@ class MainActivity : AppCompatActivity() {
             }
             prefs.showEmptyBottles = form.showEmptyCheck.isChecked
             dialog.dismiss()
-            loadBottles()
+            refreshScreenState()
         }
     }
 

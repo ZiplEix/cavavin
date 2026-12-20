@@ -21,6 +21,7 @@ func ValidColor(c string) bool {
 
 type Bottle struct {
 	ID           int64   `json:"id"`
+	UserID       int64   `json:"user_id"`
 	Barcode      string  `json:"barcode"`
 	Name         string  `json:"name"`
 	DisplayName  string  `json:"display_name"`

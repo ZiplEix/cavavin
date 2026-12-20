@@ -28,6 +28,7 @@ var (
 
 type Session struct {
 	ID        string               `json:"id"`
+	UserID    int64                `json:"-"`
 	Mode      string               `json:"mode"`
 	Status    string               `json:"status"`
 	ScanURL   string               `json:"scan_url"`
@@ -50,7 +51,7 @@ func NewManager() *Manager {
 	}
 }
 
-func (m *Manager) Create(mode, baseURL string) (*Session, error) {
+func (m *Manager) Create(userID int64, mode, baseURL string) (*Session, error) {
 	if mode != ModeAdd && mode != ModeRemove {
 		return nil, ErrInvalidMode
 	}
@@ -59,6 +60,7 @@ func (m *Manager) Create(mode, baseURL string) (*Session, error) {
 	now := time.Now().UTC()
 	sess := &Session{
 		ID:        id,
+		UserID:    userID,
 		Mode:      mode,
 		Status:    StatusWaiting,
 		ScanURL:   baseURL + "/scan/" + id,

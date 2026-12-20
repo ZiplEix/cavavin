@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ma Cave à Vin — Administration</title>
+  <style>
+    :root {
+      --bg: #0f0b0d;
+      --surface: #171114;
+      --card: #1e171b;
+      --border: #2f232a;
+      --input: #140f12;
+      --accent: #a8294a;
+      --accent-2: #c4365b;
+      --gold: #dfb976;
+      --text: #faf4f6;
+      --muted: #a5929b;
+      --ok: #4caf7d;
+      --err: #e56b7a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+    }
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #631c35, #3d1322);
+      border: 1px solid #822948;
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+    }
+    .brand h1 { margin: 0; font-size: 1.2rem; }
+    .brand span { font-size: 0.85rem; color: var(--gold); }
+    .container {
+      max-width: 1040px;
+      margin: 28px auto;
+      padding: 0 20px 48px;
+    }
+    .auth-wrap {
+      max-width: 460px;
+      margin: 48px auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 28px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      background: var(--input);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 4px;
+      margin-bottom: 22px;
+    }
+    .tab {
+      flex: 1;
+      padding: 10px 12px;
+      border: none;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab.active {
+      background: var(--accent);
+      color: #fff;
+    }
+    label {
+      display: block;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 6px;
+      margin-top: 14px;
+    }
+    input, select, textarea {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 12px;
+      border: 1px solid #352730;
+      background: var(--input);
+      color: var(--text);
+      font-size: 0.95rem;
+      font-family: inherit;
+    }
+    textarea { resize: vertical; min-height: 76px; }
+    .btn {
+      padding: 11px 18px;
+      border-radius: 999px;
+      border: none;
+      background: linear-gradient(135deg, var(--accent-2), #851d3a);
+      color: #fff;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+    .btn.secondary {
+      background: #281e24;
+      border: 1px solid #45333d;
+      color: var(--text);
+    }
+    .btn.danger {
+      background: #5a1b26;
+      color: #ffb9c2;
+    }
+    .btn.small {
+      padding: 7px 14px;
+      font-size: 0.82rem;
+    }
+    .btn.full { width: 100%; margin-top: 18px; }
+    .msg {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 0.9rem;
+      display: none;
+    }
+    .msg.ok { display: block; background: rgba(76,175,125,0.14); border: 1px solid rgba(76,175,125,0.4); color: #8fe3b5; }
+    .msg.err { display: block; background: rgba(229,107,122,0.14); border: 1px solid rgba(229,107,122,0.4); color: #ffa6b1; }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .kpi {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 20px;
+    }
+    .kpi .val { font-size: 1.9rem; font-weight: 700; color: var(--gold); }
+    .kpi .lbl { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
+    .grid {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 860px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px;
+      margin-bottom: 20px;
+    }
+    .card h2 {
+      margin: 0 0 14px;
+      font-size: 1.1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .row-inline {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .pill {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      background: #2b2026;
+      color: var(--muted);
+    }
+    .pill.admin { background: rgba(223,185,118,0.18); color: var(--gold); }
+    .pill.pending { background: rgba(168,41,74,0.25); color: #ff9ab1; }
+    .pill.approved { background: rgba(76,175,125,0.2); color: #8fe3b5; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    th, td {
+      text-align: left;
+      padding: 12px 10px;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.92rem;
+    }
+    th {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+    .actions {
+      display: flex;
+      gap: 6px;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+    }
+    .req-item {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .req-meta { font-size: 0.84rem; color: var(--muted); margin-top: 4px; }
+    .creds-box {
+      margin-top: 14px;
+      padding: 14px;
+      border-radius: 12px;
+      background: #141f19;
+      border: 1px solid #2e5942;
+      display: none;
+    }
+    .creds-box code {
+      display: block;
+      margin: 8px 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #a6f0c6;
+      font-size: 0.95rem;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-icon">🍷</div>
+      <div>
+        <h1>Ma Cave à Vin</h1>
+        <span id="topSubtitle">Espace famille &amp; administration</span>
+      </div>
+    </div>
+    <div id="topUserActions" class="row-inline hidden">
+      <span id="topUserName" class="pill admin"></span>
+      <button id="logoutBtn" class="btn secondary small" type="button">Déconnexion</button>
+    </div>
+  </div>
+
+  <!-- AUTH / REQUEST SCREEN -->
+  <div id="authView" class="auth-wrap hidden">
+    <div class="tabs">
+      <button id="tabLogin" class="tab active" type="button">Se connecter</button>
+      <button id="tabRequest" class="tab" type="button">Demander un compte</button>
+    </div>
+
+    <form id="loginForm">
+      <label for="loginUser">Identifiant</label>
+      <input id="loginUser" type="text" autocomplete="username" placeholder="ex. baptiste" required />
+      <label for="loginPass">Mot de passe</label>
+      <input id="loginPass" type="password" autocomplete="current-password" required />
+      <button class="btn full" type="submit">Connexion</button>
+      <div id="loginMsg" class="msg"></div>
+    </form>
+
+    <form id="requestForm" class="hidden">
+      <label for="reqName">Votre prénom / nom de cave *</label>
+      <input id="reqName" type="text" placeholder="Ex. Papa, Cave de Julie…" required />
+      <label for="reqDesired">Identifiant souhaité</label>
+      <input id="reqDesired" type="text" placeholder="Ex. papa" />
+      <label for="reqMessage">Message (optionnel)</label>
+      <textarea id="reqMessage" placeholder="Un petit mot pour l'administrateur…"></textarea>
+      <button class="btn full" type="submit">Envoyer la demande</button>
+      <div id="reqMsg" class="msg"></div>
+    </form>
+  </div>
+
+  <!-- NON-ADMIN USER INFO -->
+  <div id="memberView" class="auth-wrap hidden" style="text-align:center;">
+    <h2 style="margin-top:0;">Compte connecté</h2>
+    <p id="memberText" style="color:var(--muted);line-height:1.5;"></p>
+    <p style="color:var(--muted);font-size:0.9rem;">Utilisez ces identifiants dans l'application <strong>Ma Cave à Vin</strong> sur la tablette pour accéder à votre cave.</p>
+  </div>
+
+  <!-- ADMIN DASHBOARD -->
+  <div id="adminView" class="container hidden">
+    <div class="kpis">
+      <div class="kpi"><div id="kpiUsers" class="val">0</div><div class="lbl">Comptes famille</div></div>
+      <div class="kpi"><div id="kpiBottles" class="val">0</div><div class="lbl">Bouteilles (toutes caves)</div></div>
+      <div class="kpi"><div id="kpiPending" class="val">0</div><div class="lbl">Demandes en attente</div></div>
+    </div>
+
+    <div class="grid">
+      <!-- Create User Card -->
+      <div class="card">
+        <h2>Créer un compte</h2>
+        <form id="createUserForm">
+          <input id="linkedRequestId" type="hidden" value="" />
+          <label for="newDisplay">Nom d'affichage / Cave *</label>
+          <input id="newDisplay" type="text" placeholder="Ex. Papa" required />
+
+          <label for="newUsername">Identifiant *</label>
+          <input id="newUsername" type="text" placeholder="Ex. papa" required />
+
+          <label for="newPassword">Mot de passe *</label>
+          <div class="row-inline">
+            <input id="newPassword" type="text" placeholder="Min. 4 caractères" required />
+            <button id="genPassBtn" class="btn secondary small" type="button">Générer</button>
+          </div>
+
+          <label for="newRole">Rôle</label>
+          <select id="newRole">
+            <option value="user">Membre (sa cave uniquement)</option>
+            <option value="admin">Administrateur</option>
+          </select>
+
+          <button class="btn full" type="submit">Créer le compte</button>
+          <div id="createMsg" class="msg"></div>
+        </form>
+
+        <div id="createdCreds" class="creds-box">
+          <div style="font-size:0.85rem;color:#8fe3b5;font-weight:600;">Compte prêt à partager :</div>
+          <code id="credsText"></code>
+          <button id="copyCredsBtn" class="btn secondary small" type="button">Copier les identifiants</button>
+        </div>
+      </div>
+
+      <!-- Right Column: Pending Requests + Users List -->
+      <div>
+        <div class="card">
+          <h2>Demandes de compte <span id="pendingBadge" class="pill pending">0</span></h2>
+          <div id="requestsList"></div>
+        </div>
+
+        <div class="card">
+          <h2>Comptes existants</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Membre</th>
+                <th>Rôle</th>
+                <th>Cave</th>
+                <th style="text-align:right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="usersBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const authView = document.getElementById("authView");
+      const memberView = document.getElementById("memberView");
+      const adminView = document.getElementById("adminView");
+      const topUserActions = document.getElementById("topUserActions");
+      const topUserName = document.getElementById("topUserName");
+
+      const tabLogin = document.getElementById("tabLogin");
+      const tabRequest = document.getElementById("tabRequest");
+      const loginForm = document.getElementById("loginForm");
+      const requestForm = document.getElementById("requestForm");
+
+      function showMsg(el, text, ok) {
+        el.textContent = text;
+        el.className = "msg " + (ok ? "ok" : "err");
+      }
+
+      tabLogin.onclick = () => {
+        tabLogin.classList.add("active");
+        tabRequest.classList.remove("active");
+        loginForm.classList.remove("hidden");
+        requestForm.classList.add("hidden");
+      };
+      tabRequest.onclick = () => {
+        tabRequest.classList.add("active");
+        tabLogin.classList.remove("active");
+        requestForm.classList.remove("hidden");
+        loginForm.classList.add("hidden");
+      };
+
+      async function api(path, opts = {}) {
+        const res = await fetch(path, {
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
+          ...opts
+        });
+        if (res.status === 204) return null;
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Erreur HTTP " + res.status);
+        return data;
+      }
+
+      async function checkMe() {
+        try {
+          const user = await api("/api/auth/me");
+          authView.classList.add("hidden");
+          topUserActions.classList.remove("hidden");
+          topUserName.textContent = user.display_name + " (" + user.username + ")";
+          if (user.role === "admin") {
+            memberView.classList.add("hidden");
+            adminView.classList.remove("hidden");
+            await loadAdminData();
+          } else {
+            adminView.classList.add("hidden");
+            memberView.classList.remove("hidden");
+            document.getElementById("memberText").textContent =
+              "Bonjour " + user.display_name + " ! Vous êtes connecté en tant que membre (« " + user.username + " »).";
+          }
+        } catch (_) {
+          topUserActions.classList.add("hidden");
+          adminView.classList.add("hidden");
+          memberView.classList.add("hidden");
+          authView.classList.remove("hidden");
+        }
+      }
+
+      loginForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const msg = document.getElementById("loginMsg");
+        msg.className = "msg";
+        try {
+          await api("/api/auth/login", {
+            method: "POST",
+            body: JSON.stringify({
+              username: document.getElementById("loginUser").value.trim(),
+              password: document.getElementById("loginPass").value
+            })
+          });
+          document.getElementById("loginPass").value = "";
+          await checkMe();
+        } catch (err) {
+          showMsg(msg, err.message, false);
+        }
+      };
+
+      requestForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const msg = document.getElementById("reqMsg");
+        msg.className = "msg";
+        try {
+          await api("/api/account-requests", {
+            method: "POST",
+            body: JSON.stringify({
+              name: document.getElementById("reqName").value.trim(),
+              desired_username: document.getElementById("reqDesired").value.trim(),
+              message: document.getElementById("reqMessage").value.trim()
+            })
+          });
+          requestForm.reset();
+          showMsg(msg, "Demande envoyée ! L'administrateur a été notifié sur Discord et créera votre compte.", true);
+        } catch (err) {
+          showMsg(msg, err.message, false);
+        }
+      };
+
+      document.getElementById("logoutBtn").onclick = async () => {
+        await api("/api/auth/logout", { method: "POST" }).catch(() => {});
+        await checkMe();
+      };
+
+      document.getElementById("genPassBtn").onclick = () => {
+        const chars = "abcdefghjkmnpqrstuvwxyz23456789";
+        let out = "";
+        for (let i = 0; i < 10; i++) out += chars[Math.floor(Math.random() * chars.length)];
+        document.getElementById("newPassword").value = out;
+      };
+
+      document.getElementById("copyCredsBtn").onclick = async () => {
+        const txt = document.getElementById("credsText").textContent;
+        await navigator.clipboard.writeText(txt).catch(() => {});
+        document.getElementById("copyCredsBtn").textContent = "Copié !";
+        setTimeout(() => { document.getElementById("copyCredsBtn").textContent = "Copier les identifiants"; }, 1800);
+      };
+
+      document.getElementById("createUserForm").onsubmit = async (e) => {
+        e.preventDefault();
+        const msg = document.getElementById("createMsg");
+        const credsBox = document.getElementById("createdCreds");
+        msg.className = "msg";
+        credsBox.style.display = "none";
+
+        const username = document.getElementById("newUsername").value.trim().toLowerCase();
+        const displayName = document.getElementById("newDisplay").value.trim();
+        const password = document.getElementById("newPassword").value;
+        const role = document.getElementById("newRole").value;
+        const reqId = parseInt(document.getElementById("linkedRequestId").value || "0", 10);
+
+        try {
+          await api("/api/admin/users", {
+            method: "POST",
+            body: JSON.stringify({
+              username,
+              display_name: displayName,
+              password,
+              role,
+              request_id: reqId > 0 ? reqId : undefined
+            })
+          });
+          showMsg(msg, "Compte créé avec succès !", true);
+          document.getElementById("credsText").textContent = "Identifiant : " + username + " | Mot de passe : " + password;
+          credsBox.style.display = "block";
+          document.getElementById("createUserForm").reset();
+          document.getElementById("linkedRequestId").value = "";
+          await loadAdminData();
+        } catch (err) {
+          showMsg(msg, err.message, false);
+        }
+      };
+
+      async function loadAdminData() {
+        const [usersData, reqData] = await Promise.all([
+          api("/api/admin/users"),
+          api("/api/admin/requests")
+        ]);
+        const users = usersData.users || [];
+        const requests = reqData.requests || [];
+        const pending = requests.filter((r) => r.status === "pending");
+
+        document.getElementById("kpiUsers").textContent = users.length;
+        document.getElementById("kpiBottles").textContent = users.reduce((acc, u) => acc + (u.bottle_count || 0), 0);
+        document.getElementById("kpiPending").textContent = pending.length;
+        document.getElementById("pendingBadge").textContent = pending.length;
+
+        const reqContainer = document.getElementById("requestsList");
+        if (pending.length === 0) {
+          reqContainer.innerHTML = '<div style="color:var(--muted);font-size:0.9rem;">Aucune demande en attente.</div>';
+        } else {
+          reqContainer.innerHTML = "";
+          pending.forEach((r) => {
+            const div = document.createElement("div");
+            div.className = "req-item";
+            const left = document.createElement("div");
+            left.innerHTML =
+              "<strong>" + escapeHtml(r.name) + "</strong>" +
+              (r.desired_username ? ' <span class="pill">' + escapeHtml(r.desired_username) + "</span>" : "") +
+              '<div class="req-meta">' + escapeHtml(r.message || "Pas de message") + "</div>";
+
+            const right = document.createElement("div");
+            right.className = "actions";
+
+            const fillBtn = document.createElement("button");
+            fillBtn.className = "btn small";
+            fillBtn.textContent = "Pré-remplir";
+            fillBtn.onclick = () => {
+              document.getElementById("newDisplay").value = r.name;
+              document.getElementById("newUsername").value = r.desired_username || r.name.toLowerCase().replace(/[^a-z0-9]/g, "");
+              document.getElementById("linkedRequestId").value = String(r.id);
+              document.getElementById("genPassBtn").click();
+              document.getElementById("newDisplay").focus();
+            };
+
+            const rejBtn = document.createElement("button");
+            rejBtn.className = "btn secondary small";
+            rejBtn.textContent = "Ignorer";
+            rejBtn.onclick = async () => {
+              await api("/api/admin/requests/" + r.id + "/reject", { method: "POST" });
+              await loadAdminData();
+            };
+
+            right.appendChild(fillBtn);
+            right.appendChild(rejBtn);
+            div.appendChild(left);
+            div.appendChild(right);
+            reqContainer.appendChild(div);
+          });
+        }
+
+        const tbody = document.getElementById("usersBody");
+        tbody.innerHTML = "";
+        users.forEach((u) => {
+          const tr = document.createElement("tr");
+          tr.innerHTML =
+            "<td><strong>" + escapeHtml(u.display_name) + '</strong><div style="font-size:0.8rem;color:var(--muted);">@' + escapeHtml(u.username) + "</div></td>" +
+            '<td><span class="pill ' + (u.role === "admin" ? "admin" : "") + '">' + (u.role === "admin" ? "Admin" : "Membre") + "</span></td>" +
+            "<td>" + (u.bottle_count || 0) + " btl (" + (u.ref_count || 0) + " réf.)</td>" +
+            '<td><div class="actions"></div></td>';
+
+          const actions = tr.querySelector(".actions");
+
+          const pwdBtn = document.createElement("button");
+          pwdBtn.className = "btn secondary small";
+          pwdBtn.textContent = "Mot de passe";
+          pwdBtn.onclick = async () => {
+            const p = prompt("Nouveau mot de passe pour " + u.username + " (min. 4 caractères) :");
+            if (!p) return;
+            try {
+              await api("/api/admin/users/" + u.id + "/password", {
+                method: "PUT",
+                body: JSON.stringify({ password: p })
+              });
+              alert("Mot de passe mis à jour.");
+            } catch (err) {
+              alert(err.message);
+            }
+          };
+
+          const delBtn = document.createElement("button");
+          delBtn.className = "btn danger small";
+          delBtn.textContent = "Supprimer";
+          delBtn.onclick = async () => {
+            if (!confirm("Supprimer le compte « " + u.username + " » et toute sa cave ?")) return;
+            try {
+              await api("/api/admin/users/" + u.id, { method: "DELETE" });
+              await loadAdminData();
+            } catch (err) {
+              alert(err.message);
+            }
+          };
+
+          actions.appendChild(pwdBtn);
+          actions.appendChild(delBtn);
+          tbody.appendChild(tr);
+        });
+      }
+
+      function escapeHtml(s) {
+        return String(s || "").replace(/[&<>"']/g, (c) => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        })[c]);
+      }
+
+      checkMe();
+    })();
+  </script>
+</body>
+</html>

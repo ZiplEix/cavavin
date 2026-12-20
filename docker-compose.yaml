@@ -9,8 +9,13 @@ services:
       - caveavin_data:/app/data
     environment:
       - TZ=Europe/Paris
-      # Optionnel : forcer l'URL publique HTTPS utilisée dans les QR codes
-      # (sinon détectée automatiquement via X-Forwarded-Proto / X-Forwarded-Host)
+      # Compte admin initial (créé au 1er démarrage uniquement si aucun compte n'existe)
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-baptiste}
+      - ADMIN_DISPLAY_NAME=${ADMIN_DISPLAY_NAME:-Baptiste}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-change-me-in-dokploy}
+      # Webhook Discord pour recevoir les demandes de compte
+      - DISCORD_WEBHOOK_URL=${DISCORD_WEBHOOK_URL:-}
+      # Optionnel : forcer l'URL publique HTTPS (sinon détectée via X-Forwarded-Proto/Host)
       # - PUBLIC_BASE_URL=https://cave.exemple.fr
     networks:
       - dokploy-network

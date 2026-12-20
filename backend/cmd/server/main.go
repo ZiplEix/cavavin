@@ -14,6 +14,7 @@ import (
 
 	"caveavin/backend/internal/api"
 	"caveavin/backend/internal/lookup"
+	"caveavin/backend/internal/notify"
 	"caveavin/backend/internal/scan"
 	"caveavin/backend/internal/store"
 )
@@ -21,7 +22,11 @@ import (
 func main() {
 	port := flag.String("port", envOr("PORT", "8080"), "HTTP listen port")
 	dbPath := flag.String("db", envOr("DB_PATH", "./cave.db"), "Path to SQLite database file")
-	publicURL := flag.String("public-url", os.Getenv("PUBLIC_BASE_URL"), "Public base URL for QR scan links (optional)")
+	publicURL := flag.String("public-url", os.Getenv("PUBLIC_BASE_URL"), "Public base URL for QR scan and admin links")
+	adminUser := flag.String("admin-user", envOr("ADMIN_USERNAME", "admin"), "Initial admin username (used only if no users exist)")
+	adminDisplay := flag.String("admin-name", envOr("ADMIN_DISPLAY_NAME", "Baptiste"), "Initial admin display name")
+	adminPass := flag.String("admin-password", os.Getenv("ADMIN_PASSWORD"), "Initial admin password")
+	discordWebhook := flag.String("discord-webhook", os.Getenv("DISCORD_WEBHOOK_URL"), "Discord webhook URL for account requests")
 	flag.Parse()
 
 	addr := os.Getenv("ADDR")
@@ -40,9 +45,29 @@ func main() {
 	}
 	defer st.Close()
 
+	pass := strings.TrimSpace(*adminPass)
+	usedDefaultPass := false
+	if pass == "" {
+		pass = "admin"
+		usedDefaultPass = true
+	}
+
+	created, err := st.EnsureBootstrapAdmin(context.Background(), *adminUser, *adminDisplay, pass)
+	if err != nil {
+		log.Fatalf("failed to bootstrap admin user: %v", err)
+	}
+	if created {
+		if usedDefaultPass {
+			log.Printf("WARNING: created initial admin account %q with default password \"admin\" — change it immediately or set ADMIN_PASSWORD", *adminUser)
+		} else {
+			log.Printf("created initial admin account %q", *adminUser)
+		}
+	}
+
 	lkp := lookup.NewService(st)
 	scans := scan.NewManager()
-	handler := api.NewServer(st, lkp, scans, *publicURL)
+	discord := notify.NewDiscordNotifier(*discordWebhook)
+	handler := api.NewServer(st, lkp, scans, discord, *publicURL)
 
 	srv := &http.Server{
 		Addr:              addr,
@@ -51,7 +76,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("cave-a-vin backend listening on %s (db=%s)", addr, *dbPath)
+		log.Printf("cave-a-vin backend listening on %s (db=%s, discord_webhook=%v)", addr, *dbPath, discord.Enabled())
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("server error: %v", err)
 		}

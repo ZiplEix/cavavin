@@ -12,7 +12,12 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-class ApiClient(private val baseUrlProvider: () -> String) {
+class UnauthorizedException(message: String) : IOException(message)
+
+class ApiClient(
+    private val baseUrlProvider: () -> String,
+    private val tokenProvider: () -> String
+) {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
@@ -27,6 +32,59 @@ class ApiClient(private val baseUrlProvider: () -> String) {
         if (raw.isEmpty()) throw IOException("URL du serveur non configurée")
         return raw
     }
+
+    private fun requestBuilder(url: String, withAuth: Boolean = true): Request.Builder {
+        val builder = Request.Builder().url(url)
+        if (withAuth) {
+            val token = tokenProvider().trim()
+            if (token.isNotEmpty()) {
+                builder.header("Authorization", "Bearer $token")
+            }
+        }
+        return builder
+    }
+
+    suspend fun login(username: String, password: String): LoginResult = withContext(Dispatchers.IO) {
+        val payload = JSONObject()
+            .put("username", username.trim())
+            .put("password", password)
+            .toString()
+        val req = requestBuilder(baseUrl() + "/api/auth/login", withAuth = false)
+            .post(payload.toRequestBody(jsonMedia))
+            .build()
+        val obj = JSONObject(execute(req))
+        LoginResult(
+            token = obj.getString("token"),
+            user = parseUser(obj.getJSONObject("user"))
+        )
+    }
+
+    suspend fun me(): UserInfo = withContext(Dispatchers.IO) {
+        val req = requestBuilder(baseUrl() + "/api/auth/me").get().build()
+        parseUser(JSONObject(execute(req)))
+    }
+
+    suspend fun logout() = withContext(Dispatchers.IO) {
+        val req = requestBuilder(baseUrl() + "/api/auth/logout")
+            .post("".toRequestBody(jsonMedia))
+            .build()
+        runCatching { execute(req) }
+        Unit
+    }
+
+    suspend fun requestAccount(name: String, desiredUsername: String, message: String) =
+        withContext(Dispatchers.IO) {
+            val payload = JSONObject()
+                .put("name", name.trim())
+                .put("desired_username", desiredUsername.trim())
+                .put("message", message.trim())
+                .toString()
+            val req = requestBuilder(baseUrl() + "/api/account-requests", withAuth = false)
+                .post(payload.toRequestBody(jsonMedia))
+                .build()
+            execute(req)
+            Unit
+        }
 
     suspend fun listBottles(
         query: String = "",
@@ -43,8 +101,11 @@ class ApiClient(private val baseUrlProvider: () -> String) {
             }
             .build()
 
-        val req = Request.Builder().url(url).get().build()
-        val body = execute(req)
+        val builder = Request.Builder().url(url).get()
+        val token = tokenProvider().trim()
+        if (token.isNotEmpty()) builder.header("Authorization", "Bearer $token")
+
+        val body = execute(builder.build())
         val obj = JSONObject(body)
         val arr = obj.optJSONArray("bottles") ?: JSONArray()
         val list = buildList {
@@ -60,16 +121,14 @@ class ApiClient(private val baseUrlProvider: () -> String) {
     }
 
     suspend fun createBottle(bottle: Bottle): Bottle = withContext(Dispatchers.IO) {
-        val req = Request.Builder()
-            .url(baseUrl() + "/api/bottles")
+        val req = requestBuilder(baseUrl() + "/api/bottles")
             .post(bottleToJson(bottle).toString().toRequestBody(jsonMedia))
             .build()
         parseBottle(JSONObject(execute(req)))
     }
 
     suspend fun updateBottle(id: Long, bottle: Bottle): Bottle = withContext(Dispatchers.IO) {
-        val req = Request.Builder()
-            .url("${baseUrl()}/api/bottles/$id")
+        val req = requestBuilder("${baseUrl()}/api/bottles/$id")
             .put(bottleToJson(bottle).toString().toRequestBody(jsonMedia))
             .build()
         parseBottle(JSONObject(execute(req)))
@@ -77,16 +136,14 @@ class ApiClient(private val baseUrlProvider: () -> String) {
 
     suspend fun adjustQuantity(id: Long, delta: Int): Bottle = withContext(Dispatchers.IO) {
         val payload = JSONObject().put("delta", delta).toString()
-        val req = Request.Builder()
-            .url("${baseUrl()}/api/bottles/$id/adjust")
+        val req = requestBuilder("${baseUrl()}/api/bottles/$id/adjust")
             .post(payload.toRequestBody(jsonMedia))
             .build()
         parseBottle(JSONObject(execute(req)))
     }
 
     suspend fun deleteBottle(id: Long) = withContext(Dispatchers.IO) {
-        val req = Request.Builder()
-            .url("${baseUrl()}/api/bottles/$id")
+        val req = requestBuilder("${baseUrl()}/api/bottles/$id")
             .delete()
             .build()
         execute(req)
@@ -94,8 +151,7 @@ class ApiClient(private val baseUrlProvider: () -> String) {
     }
 
     suspend fun lookupBarcode(ean: String): BarcodeLookup = withContext(Dispatchers.IO) {
-        val req = Request.Builder()
-            .url("${baseUrl()}/api/barcode/${ean.trim()}")
+        val req = requestBuilder("${baseUrl()}/api/barcode/${ean.trim()}")
             .get()
             .build()
         parseLookup(JSONObject(execute(req)))
@@ -103,16 +159,14 @@ class ApiClient(private val baseUrlProvider: () -> String) {
 
     suspend fun createScanSession(mode: String): ScanSession = withContext(Dispatchers.IO) {
         val payload = JSONObject().put("mode", mode).toString()
-        val req = Request.Builder()
-            .url("${baseUrl()}/api/scan-sessions")
+        val req = requestBuilder("${baseUrl()}/api/scan-sessions")
             .post(payload.toRequestBody(jsonMedia))
             .build()
         parseScanSession(JSONObject(execute(req)))
     }
 
     suspend fun getScanSession(id: String): ScanSession = withContext(Dispatchers.IO) {
-        val req = Request.Builder()
-            .url("${baseUrl()}/api/scan-sessions/$id")
+        val req = requestBuilder("${baseUrl()}/api/scan-sessions/$id", withAuth = false)
             .get()
             .build()
         parseScanSession(JSONObject(execute(req)))
@@ -125,11 +179,21 @@ class ApiClient(private val baseUrlProvider: () -> String) {
                 val msg = runCatching { JSONObject(raw).optString("error") }.getOrNull()
                     ?.takeIf { it.isNotBlank() }
                     ?: "Erreur HTTP ${resp.code}"
+                if (resp.code == 401) {
+                    throw UnauthorizedException(msg)
+                }
                 throw IOException(msg)
             }
             return raw
         }
     }
+
+    private fun parseUser(obj: JSONObject): UserInfo = UserInfo(
+        id = obj.optLong("id", 0L),
+        username = obj.optString("username", ""),
+        displayName = obj.optString("display_name", ""),
+        role = obj.optString("role", "user")
+    )
 
     private fun bottleToJson(b: Bottle): JSONObject = JSONObject().apply {
         put("barcode", b.barcode)
