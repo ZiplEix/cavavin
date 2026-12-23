@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="480dp"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@drawable/bg_modal"
     android:orientation="vertical"
-    android:padding="26dp">
+    android:padding="28dp">
 
     <TextView
         android:layout_width="wrap_content"
@@ -12,18 +13,18 @@
         android:fontFamily="sans-serif-medium"
         android:text="Paramètres"
         android:textColor="#FAF4F6"
-        android:textSize="22sp" />
+        android:textSize="26sp" />
 
     <!-- Connected Account Section -->
     <LinearLayout
         android:id="@+id/accountSection"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
+        android:layout_marginTop="18dp"
         android:background="@drawable/bg_pill_meta"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="14dp"
+        android:padding="16dp"
         android:visibility="gone">
 
         <LinearLayout
@@ -38,87 +39,125 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="sans-serif-medium"
                 android:textColor="#FAF4F6"
-                android:textSize="16sp" />
+                android:textSize="20sp" />
 
             <TextView
                 android:id="@+id/accountUserText"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
                 android:textColor="#DFB976"
-                android:textSize="13sp" />
+                android:textSize="15sp" />
         </LinearLayout>
 
         <TextView
             android:id="@+id/logoutBtn"
             android:layout_width="wrap_content"
-            android:layout_height="38dp"
+            android:layout_height="46dp"
             android:background="@drawable/bg_btn_remove"
             android:clickable="true"
             android:focusable="true"
             android:fontFamily="sans-serif-medium"
             android:gravity="center"
-            android:paddingHorizontal="16dp"
+            android:paddingLeft="20dp"
+            android:paddingRight="20dp"
             android:text="Déconnexion"
             android:textColor="#FFFFFF"
-            android:textSize="13sp" />
+            android:textSize="16sp" />
     </LinearLayout>
 
     <TextView
         style="@style/FieldLabel"
-        android:layout_marginTop="18dp"
+        android:layout_marginTop="20dp"
         android:text="URL du serveur Go" />
 
     <EditText
         android:id="@+id/serverUrlInput"
         style="@style/ModernInput"
-        android:hint="https://cave.mondomaine.fr"
+        android:hint="https://cavavin.baptiste.zip"
         android:inputType="textUri" />
 
     <CheckBox
         android:id="@+id/showEmptyCheck"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="14dp"
-        android:buttonTint="#A8294A"
+        android:layout_marginTop="18dp"
+        app:buttonTint="#A8294A"
         android:text="Afficher les bouteilles épuisées (quantité = 0)"
         android:textColor="#D9CAD1"
-        android:textSize="15sp" />
+        android:textSize="17sp" />
+
+    <!-- App Version & OTA Check -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="18dp"
+        android:background="@drawable/bg_pill_meta"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="14dp">
+
+        <TextView
+            android:id="@+id/appVersionText"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textColor="#A8969F"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/checkUpdateBtn"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_btn_secondary"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:paddingLeft="16dp"
+            android:paddingRight="16dp"
+            android:text="Vérifier MAJ"
+            android:textColor="#DFB976"
+            android:textSize="15sp" />
+    </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="22dp"
+        android:layout_marginTop="24dp"
         android:gravity="end"
         android:orientation="horizontal">
 
         <TextView
             android:id="@+id/settingsCancelBtn"
             android:layout_width="wrap_content"
-            android:layout_height="44dp"
-            android:layout_marginEnd="10dp"
+            android:layout_height="52dp"
+            android:layout_marginEnd="12dp"
             android:background="@drawable/bg_btn_secondary"
             android:clickable="true"
             android:focusable="true"
             android:fontFamily="sans-serif-medium"
             android:gravity="center"
-            android:paddingHorizontal="20dp"
+            android:paddingLeft="24dp"
+            android:paddingRight="24dp"
             android:text="Annuler"
             android:textColor="#D9CAD1"
-            android:textSize="15sp" />
+            android:textSize="17sp" />
 
         <TextView
             android:id="@+id/settingsSaveBtn"
             android:layout_width="wrap_content"
-            android:layout_height="44dp"
+            android:layout_height="52dp"
             android:background="@drawable/bg_btn_primary"
             android:clickable="true"
             android:focusable="true"
             android:fontFamily="sans-serif-medium"
             android:gravity="center"
-            android:paddingHorizontal="24dp"
+            android:paddingLeft="28dp"
+            android:paddingRight="28dp"
             android:text="Enregistrer"
             android:textColor="#FFFFFF"
-            android:textSize="15sp" />
+            android:textSize="17sp" />
     </LinearLayout>
 
 </LinearLayout>

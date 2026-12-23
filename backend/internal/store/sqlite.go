@@ -507,6 +507,31 @@ func (s *SQLiteStore) ListBottles(ctx context.Context, userID int64, f model.Bot
 		where = append(where, "color = ?")
 		args = append(args, c)
 	}
+	if reg := strings.TrimSpace(f.Region); reg != "" {
+		where = append(where, "LOWER(TRIM(region)) = LOWER(?)")
+		args = append(args, reg)
+	}
+	if prod := strings.TrimSpace(f.Producer); prod != "" {
+		where = append(where, "LOWER(TRIM(producer)) = LOWER(?)")
+		args = append(args, prod)
+	}
+	if loc := strings.TrimSpace(f.Location); loc != "" {
+		where = append(where, "LOWER(TRIM(location)) = LOWER(?)")
+		args = append(args, loc)
+	}
+	if gifted := strings.TrimSpace(f.GiftedBy); gifted != "" {
+		where = append(where, "LOWER(TRIM(gifted_by)) = LOWER(?)")
+		args = append(args, gifted)
+	}
+	if f.Vintage != nil {
+		where = append(where, "vintage = ?")
+		args = append(args, *f.Vintage)
+	}
+	if f.ReadyToDrink {
+		currentYear := time.Now().Year()
+		where = append(where, "((drink_from IS NOT NULL OR drink_until IS NOT NULL) AND (drink_from IS NULL OR drink_from <= ?) AND (drink_until IS NULL OR drink_until >= ?))")
+		args = append(args, currentYear, currentYear)
+	}
 	if q := strings.TrimSpace(f.Query); q != "" {
 		like := "%" + q + "%"
 		where = append(where, `(
@@ -525,12 +550,26 @@ func (s *SQLiteStore) ListBottles(ctx context.Context, userID int64, f model.Bot
 		}
 	}
 
+	orderBy := "CASE WHEN quantity > 0 THEN 0 ELSE 1 END, updated_at DESC, id DESC"
+	switch strings.TrimSpace(f.Sort) {
+	case "name":
+		orderBy = "CASE WHEN quantity > 0 THEN 0 ELSE 1 END, LOWER(COALESCE(NULLIF(TRIM(display_name), ''), name)) ASC, id DESC"
+	case "vintage_asc":
+		orderBy = "CASE WHEN quantity > 0 THEN 0 ELSE 1 END, CASE WHEN vintage IS NULL THEN 1 ELSE 0 END, vintage ASC, id DESC"
+	case "vintage_desc":
+		orderBy = "CASE WHEN quantity > 0 THEN 0 ELSE 1 END, CASE WHEN vintage IS NULL THEN 1 ELSE 0 END, vintage DESC, id DESC"
+	case "drink_until":
+		orderBy = "CASE WHEN quantity > 0 THEN 0 ELSE 1 END, CASE WHEN drink_until IS NULL THEN 1 ELSE 0 END, drink_until ASC, id DESC"
+	case "quantity_desc":
+		orderBy = "CASE WHEN quantity > 0 THEN 0 ELSE 1 END, quantity DESC, updated_at DESC, id DESC"
+	}
+
 	query := `
 SELECT id, user_id, barcode, name, display_name, producer, color, region, vintage,
        quantity, location, gifted_by, purchase_date, price_cents,
        drink_from, drink_until, notes, image_url, created_at, updated_at
 FROM bottles WHERE ` + strings.Join(where, " AND ") + `
-ORDER BY CASE WHEN quantity > 0 THEN 0 ELSE 1 END, updated_at DESC, id DESC`
+ORDER BY ` + orderBy
 
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -547,6 +586,159 @@ ORDER BY CASE WHEN quantity > 0 THEN 0 ELSE 1 END, updated_at DESC, id DESC`
 		bottles = append(bottles, b)
 	}
 	return bottles, rows.Err()
+}
+
+func (s *SQLiteStore) ListAvailableFilters(ctx context.Context, userID int64, inStockOnly bool) (model.AvailableFilters, error) {
+	out := model.AvailableFilters{
+		Colors:    []string{},
+		Regions:   []string{},
+		Producers: []string{},
+		Locations: []string{},
+		GiftedBy:  []string{},
+		Vintages:  []int{},
+	}
+
+	stockClause := ""
+	if inStockOnly {
+		stockClause = " AND quantity > 0"
+	}
+
+	// Colors (in canonical order)
+	colorSet := make(map[string]bool)
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT color FROM bottles WHERE user_id = ?`+stockClause+` AND TRIM(color) != ''`, userID)
+	if err != nil {
+		return out, err
+	}
+	for rows.Next() {
+		var c string
+		if err := rows.Scan(&c); err != nil {
+			_ = rows.Close()
+			return out, err
+		}
+		colorSet[c] = true
+	}
+	_ = rows.Close()
+	for _, ordered := range []string{model.ColorRed, model.ColorWhite, model.ColorRose, model.ColorSparkling, model.ColorSweet} {
+		if colorSet[ordered] {
+			out.Colors = append(out.Colors, ordered)
+		}
+	}
+
+	// Regions (deduplicated case-insensitively, sorted alphabetically)
+	rows, err = s.db.QueryContext(ctx, `
+SELECT MIN(TRIM(region)) AS label
+FROM bottles
+WHERE user_id = ?`+stockClause+` AND TRIM(region) != ''
+GROUP BY LOWER(TRIM(region))
+ORDER BY LOWER(TRIM(region)) ASC`, userID)
+	if err != nil {
+		return out, err
+	}
+	for rows.Next() {
+		var reg string
+		if err := rows.Scan(&reg); err != nil {
+			_ = rows.Close()
+			return out, err
+		}
+		out.Regions = append(out.Regions, reg)
+	}
+	_ = rows.Close()
+
+	// Locations (deduplicated case-insensitively, sorted alphabetically)
+	rows, err = s.db.QueryContext(ctx, `
+SELECT MIN(TRIM(location)) AS label
+FROM bottles
+WHERE user_id = ?`+stockClause+` AND TRIM(location) != ''
+GROUP BY LOWER(TRIM(location))
+ORDER BY LOWER(TRIM(location)) ASC`, userID)
+	if err != nil {
+		return out, err
+	}
+	for rows.Next() {
+		var loc string
+		if err := rows.Scan(&loc); err != nil {
+			_ = rows.Close()
+			return out, err
+		}
+		out.Locations = append(out.Locations, loc)
+	}
+	_ = rows.Close()
+
+	// Producers (deduplicated case-insensitively, sorted alphabetically)
+	rows, err = s.db.QueryContext(ctx, `
+SELECT MIN(TRIM(producer)) AS label
+FROM bottles
+WHERE user_id = ?`+stockClause+` AND TRIM(producer) != ''
+GROUP BY LOWER(TRIM(producer))
+ORDER BY LOWER(TRIM(producer)) ASC`, userID)
+	if err != nil {
+		return out, err
+	}
+	for rows.Next() {
+		var prod string
+		if err := rows.Scan(&prod); err != nil {
+			_ = rows.Close()
+			return out, err
+		}
+		out.Producers = append(out.Producers, prod)
+	}
+	_ = rows.Close()
+
+	// Gifted by (deduplicated case-insensitively, sorted alphabetically)
+	rows, err = s.db.QueryContext(ctx, `
+SELECT MIN(TRIM(gifted_by)) AS label
+FROM bottles
+WHERE user_id = ?`+stockClause+` AND TRIM(gifted_by) != ''
+GROUP BY LOWER(TRIM(gifted_by))
+ORDER BY LOWER(TRIM(gifted_by)) ASC`, userID)
+	if err != nil {
+		return out, err
+	}
+	for rows.Next() {
+		var g string
+		if err := rows.Scan(&g); err != nil {
+			_ = rows.Close()
+			return out, err
+		}
+		out.GiftedBy = append(out.GiftedBy, g)
+	}
+	_ = rows.Close()
+
+	// Vintages (sorted descending)
+	rows, err = s.db.QueryContext(ctx, `
+SELECT DISTINCT vintage
+FROM bottles
+WHERE user_id = ?`+stockClause+` AND vintage IS NOT NULL
+ORDER BY vintage DESC`, userID)
+	if err != nil {
+		return out, err
+	}
+	for rows.Next() {
+		var v int
+		if err := rows.Scan(&v); err != nil {
+			_ = rows.Close()
+			return out, err
+		}
+		out.Vintages = append(out.Vintages, v)
+	}
+	_ = rows.Close()
+
+	// Ready to drink now
+	currentYear := time.Now().Year()
+	var readyCount int
+	err = s.db.QueryRowContext(ctx, `
+SELECT COUNT(*)
+FROM bottles
+WHERE user_id = ?`+stockClause+`
+  AND (drink_from IS NOT NULL OR drink_until IS NOT NULL)
+  AND (drink_from IS NULL OR drink_from <= ?)
+  AND (drink_until IS NULL OR drink_until >= ?)`, userID, currentYear, currentYear).Scan(&readyCount)
+	if err != nil {
+		return out, err
+	}
+	out.HasReadyToDrink = readyCount > 0
+
+	return out, nil
 }
 
 func (s *SQLiteStore) GetBottle(ctx context.Context, userID, id int64) (model.Bottle, error) {

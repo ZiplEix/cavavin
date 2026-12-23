@@ -8,7 +8,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="26dp">
+        android:padding="28dp">
 
         <TextView
             android:id="@+id/formTitle"
@@ -16,18 +16,18 @@
             android:layout_height="wrap_content"
             android:fontFamily="sans-serif-medium"
             android:textColor="#FAF4F6"
-            android:textSize="23sp" />
+            android:textSize="26sp" />
 
         <!-- Existing Bottle Quick Increment Banner -->
         <LinearLayout
             android:id="@+id/existingBanner"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="16dp"
             android:background="@drawable/bg_pill_meta"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:padding="14dp"
+            android:padding="16dp"
             android:visibility="gone">
 
             <TextView
@@ -36,37 +36,104 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:textColor="#DFB976"
-                android:textSize="14sp" />
+                android:textSize="16sp" />
 
             <TextView
                 android:id="@+id/quickIncrementBtn"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp"
+                android:layout_height="48dp"
                 android:layout_marginStart="12dp"
                 android:background="@drawable/bg_btn_primary"
                 android:clickable="true"
                 android:focusable="true"
                 android:fontFamily="sans-serif-medium"
                 android:gravity="center"
-                android:paddingHorizontal="16dp"
+                android:paddingLeft="18dp"
+                android:paddingRight="18dp"
                 android:text="+1 sur existante"
                 android:textColor="#FFFFFF"
-                android:textSize="14sp" />
+                android:textSize="16sp" />
         </LinearLayout>
 
-        <!-- Wine Color Selector Pills (replaces ugly Spinner) -->
+        <!-- Wine Color Selector Pills -->
+        <TextView
+            style="@style/FieldLabel"
+            android:layout_marginTop="18dp"
+            android:text="Couleur" />
+
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/formColorContainer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
+        <!-- Name -->
         <TextView
             style="@style/FieldLabel"
             android:layout_marginTop="16dp"
-            android:text="Couleur" />
+            android:text="Nom du vin *" />
+
+        <EditText
+            android:id="@+id/inputName"
+            style="@style/ModernInput"
+            android:hint="Ex. Château Margaux"
+            android:inputType="textCapSentences" />
+
+        <!-- Display Name -->
+        <TextView
+            style="@style/FieldLabel"
+            android:layout_marginTop="14dp"
+            android:text="Nom d'affichage (optionnel)" />
+
+        <EditText
+            android:id="@+id/inputDisplayName"
+            style="@style/ModernInput"
+            android:hint="Remplace le nom si rempli"
+            android:inputType="textCapSentences" />
+
+        <!-- Barcode + Lookup -->
+        <TextView
+            style="@style/FieldLabel"
+            android:layout_marginTop="14dp"
+            android:text="Code-barres (EAN)" />
 
         <LinearLayout
-            android:id="@+id/formColorContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal" />
+            android:orientation="horizontal">
 
-        <!-- Row 1: Name & Display Name -->
+            <EditText
+                android:id="@+id/inputBarcode"
+                style="@style/ModernInput"
+                android:layout_width="0dp"
+                android:layout_marginEnd="10dp"
+                android:layout_weight="1"
+                android:hint="Ex. 4056489276364"
+                android:inputType="number" />
+
+            <TextView
+                android:id="@+id/lookupBarcodeBtn"
+                android:layout_width="wrap_content"
+                android:layout_height="56dp"
+                android:background="@drawable/bg_btn_secondary"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:paddingLeft="20dp"
+                android:paddingRight="20dp"
+                android:text="Chercher"
+                android:textColor="#FAF4F6"
+                android:textSize="16sp" />
+        </LinearLayout>
+
+        <!-- Producer & Region -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -77,89 +144,6 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="12dp"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    style="@style/FieldLabel"
-                    android:text="Nom du vin *" />
-
-                <EditText
-                    android:id="@+id/inputName"
-                    style="@style/ModernInput"
-                    android:hint="Ex. Château Margaux"
-                    android:inputType="textCapSentences" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    style="@style/FieldLabel"
-                    android:text="Nom d'affichage (optionnel)" />
-
-                <EditText
-                    android:id="@+id/inputDisplayName"
-                    style="@style/ModernInput"
-                    android:hint="Remplace le nom si rempli"
-                    android:inputType="textCapSentences" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <!-- Row 2: Barcode + Lookup & Producer -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:orientation="horizontal">
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="12dp"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    style="@style/FieldLabel"
-                    android:text="Code-barres (EAN)" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal">
-
-                    <EditText
-                        android:id="@+id/inputBarcode"
-                        style="@style/ModernInput"
-                        android:layout_width="0dp"
-                        android:layout_marginEnd="8dp"
-                        android:layout_weight="1"
-                        android:hint="Ex. 4056489276364"
-                        android:inputType="number" />
-
-                    <TextView
-                        android:id="@+id/lookupBarcodeBtn"
-                        android:layout_width="wrap_content"
-                        android:layout_height="46dp"
-                        android:background="@drawable/bg_btn_secondary"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:fontFamily="sans-serif-medium"
-                        android:gravity="center"
-                        android:paddingHorizontal="16dp"
-                        android:text="Chercher"
-                        android:textColor="#FAF4F6"
-                        android:textSize="14sp" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
@@ -170,23 +154,14 @@
                 <EditText
                     android:id="@+id/inputProducer"
                     style="@style/ModernInput"
-                    android:hint="Ex. Domaine de la Côte"
+                    android:hint="Ex. Domaine…"
                     android:inputType="textCapWords" />
             </LinearLayout>
-        </LinearLayout>
-
-        <!-- Row 3: Region, Vintage, Quantity -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:orientation="horizontal">
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="12dp"
-                android:layout_weight="1.3"
+                android:layout_weight="1"
                 android:orientation="vertical">
 
                 <TextView
@@ -196,15 +171,23 @@
                 <EditText
                     android:id="@+id/inputRegion"
                     style="@style/ModernInput"
-                    android:hint="Ex. Savoie — Apremont"
+                    android:hint="Ex. Savoie"
                     android:inputType="textCapSentences" />
             </LinearLayout>
+        </LinearLayout>
+
+        <!-- Vintage, Quantity, Price -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:orientation="horizontal">
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="12dp"
-                android:layout_weight="0.6"
+                android:layout_marginEnd="10dp"
+                android:layout_weight="1"
                 android:orientation="vertical">
 
                 <TextView
@@ -221,7 +204,8 @@
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_weight="0.5"
+                android:layout_marginEnd="10dp"
+                android:layout_weight="0.8"
                 android:orientation="vertical">
 
                 <TextView
@@ -234,13 +218,30 @@
                     android:inputType="number"
                     android:text="1" />
             </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/FieldLabel"
+                    android:text="Prix (€)" />
+
+                <EditText
+                    android:id="@+id/inputPrice"
+                    style="@style/ModernInput"
+                    android:hint="15.50"
+                    android:inputType="numberDecimal" />
+            </LinearLayout>
         </LinearLayout>
 
-        <!-- Row 4: Location & Gifted By -->
+        <!-- Location & Gifted By -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="14dp"
             android:orientation="horizontal">
 
             <LinearLayout
@@ -257,7 +258,7 @@
                 <EditText
                     android:id="@+id/inputLocation"
                     style="@style/ModernInput"
-                    android:hint="Ex. Étagère 2 - Gauche"
+                    android:hint="Ex. Étagère 2"
                     android:inputType="textCapSentences" />
             </LinearLayout>
 
@@ -279,36 +280,18 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Row 5: Price, Purchase Date, Apogée -->
+        <!-- Purchase Date & Apogée -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="14dp"
             android:orientation="horizontal">
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="10dp"
-                android:layout_weight="0.8"
-                android:orientation="vertical">
-
-                <TextView
-                    style="@style/FieldLabel"
-                    android:text="Prix (€)" />
-
-                <EditText
-                    android:id="@+id/inputPrice"
-                    style="@style/ModernInput"
-                    android:hint="15.50"
-                    android:inputType="numberDecimal" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="10dp"
-                android:layout_weight="1"
+                android:layout_weight="1.2"
                 android:orientation="vertical">
 
                 <TextView
@@ -326,7 +309,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="10dp"
-                android:layout_weight="0.8"
+                android:layout_weight="0.9"
                 android:orientation="vertical">
 
                 <TextView
@@ -343,7 +326,7 @@
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_weight="0.8"
+                android:layout_weight="0.9"
                 android:orientation="vertical">
 
                 <TextView
@@ -361,7 +344,7 @@
         <!-- Notes -->
         <TextView
             style="@style/FieldLabel"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="14dp"
             android:text="Notes" />
 
         <EditText
@@ -373,31 +356,32 @@
             android:hint="Notes de dégustation, occasion…"
             android:inputType="textMultiLine|textCapSentences"
             android:minLines="2"
-            android:padding="14dp"
+            android:padding="16dp"
             android:textColor="#FAF4F6"
             android:textColorHint="#6E5B64"
-            android:textSize="15sp" />
+            android:textSize="18sp" />
 
         <!-- Action Bar -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="22dp"
+            android:layout_marginTop="24dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <TextView
                 android:id="@+id/deleteBtn"
                 android:layout_width="wrap_content"
-                android:layout_height="46dp"
+                android:layout_height="54dp"
                 android:clickable="true"
                 android:focusable="true"
                 android:fontFamily="sans-serif-medium"
                 android:gravity="center"
-                android:paddingHorizontal="16dp"
+                android:paddingLeft="16dp"
+                android:paddingRight="16dp"
                 android:text="Supprimer"
                 android:textColor="#E56B7A"
-                android:textSize="15sp"
+                android:textSize="17sp"
                 android:visibility="gone" />
 
             <View
@@ -408,31 +392,33 @@
             <TextView
                 android:id="@+id/cancelBtn"
                 android:layout_width="wrap_content"
-                android:layout_height="46dp"
-                android:layout_marginEnd="10dp"
+                android:layout_height="54dp"
+                android:layout_marginEnd="12dp"
                 android:background="@drawable/bg_btn_secondary"
                 android:clickable="true"
                 android:focusable="true"
                 android:fontFamily="sans-serif-medium"
                 android:gravity="center"
-                android:paddingHorizontal="22dp"
+                android:paddingLeft="24dp"
+                android:paddingRight="24dp"
                 android:text="Annuler"
                 android:textColor="#D9CAD1"
-                android:textSize="15sp" />
+                android:textSize="17sp" />
 
             <TextView
                 android:id="@+id/saveBtn"
                 android:layout_width="wrap_content"
-                android:layout_height="46dp"
+                android:layout_height="54dp"
                 android:background="@drawable/bg_btn_primary"
                 android:clickable="true"
                 android:focusable="true"
                 android:fontFamily="sans-serif-medium"
                 android:gravity="center"
-                android:paddingHorizontal="28dp"
+                android:paddingLeft="30dp"
+                android:paddingRight="30dp"
                 android:text="Enregistrer"
                 android:textColor="#FFFFFF"
-                android:textSize="16sp" />
+                android:textSize="18sp" />
         </LinearLayout>
 
     </LinearLayout>

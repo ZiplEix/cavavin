@@ -50,9 +50,26 @@ func (b Bottle) EffectiveName() string {
 }
 
 type BottleFilter struct {
-	Query       string
-	Color       string
-	InStockOnly bool
+	Query        string
+	Color        string
+	Region       string
+	Producer     string
+	Location     string
+	GiftedBy     string
+	Vintage      *int
+	ReadyToDrink bool
+	InStockOnly  bool
+	Sort         string
+}
+
+type AvailableFilters struct {
+	Colors          []string `json:"colors"`
+	Regions         []string `json:"regions"`
+	Producers       []string `json:"producers"`
+	Locations       []string `json:"locations"`
+	GiftedBy        []string `json:"gifted_by"`
+	Vintages        []int    `json:"vintages"`
+	HasReadyToDrink bool     `json:"has_ready_to_drink"`
 }
 
 type BarcodeLookup struct {

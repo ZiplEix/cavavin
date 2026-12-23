@@ -9,6 +9,7 @@
 backend/bin/
 backend/server
 backend/caveavin
+backend/releases/
 backend/*.db
 backend/*.db-shm
 backend/*.db-wal
@@ -16,6 +17,9 @@ backend/*.db-wal
 # Android
 android/.gradle/
 android/local.properties
+android/keystore.properties
+android/*.jks
+android/*.keystore
 android/build/
 android/app/build/
 android/captures/

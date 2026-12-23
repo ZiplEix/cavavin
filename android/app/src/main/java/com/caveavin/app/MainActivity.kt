@@ -1,6 +1,5 @@
 package com.caveavin.app
 
-import android.app.AlertDialog
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
@@ -11,22 +10,29 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
+import android.view.Window
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDialog
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import com.caveavin.app.data.ApiClient
+import com.caveavin.app.data.AppRelease
+import com.caveavin.app.data.AppUpdater
+import com.caveavin.app.data.AvailableFilters
 import com.caveavin.app.data.BarcodeLookup
 import com.caveavin.app.data.Bottle
+import com.caveavin.app.data.BottleSort
 import com.caveavin.app.data.ServerPrefs
 import com.caveavin.app.data.UnauthorizedException
 import com.caveavin.app.data.WineColor
 import com.caveavin.app.databinding.ActivityMainBinding
 import com.caveavin.app.databinding.DialogBottleFormBinding
+import com.caveavin.app.databinding.DialogFiltersBinding
 import com.caveavin.app.databinding.DialogQrScanBinding
 import com.caveavin.app.databinding.DialogRemovePickerBinding
 import com.caveavin.app.databinding.DialogSettingsBinding
@@ -43,11 +49,21 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var prefs: ServerPrefs
     private lateinit var api: ApiClient
+    private lateinit var updater: AppUpdater
     private lateinit var adapter: BottleAdapter
 
+    private var availableUpdate: AppRelease? = null
+    private var isDownloadingUpdate: Boolean = false
+    private var availableFilters: AvailableFilters = AvailableFilters()
     private var selectedColor: String = ""
+    private var selectedRegion: String = ""
+    private var selectedProducer: String = ""
+    private var selectedLocation: String = ""
+    private var selectedGiftedBy: String = ""
+    private var selectedVintage: Int? = null
+    private var onlyReadyToDrink: Boolean = false
+    private var selectedSort: BottleSort = BottleSort.RECENT
     private var searchJob: Job? = null
-    private val filterPills = mutableMapOf<String, Pair<LinearLayout, TextView>>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,14 +74,15 @@ class MainActivity : AppCompatActivity() {
         enableImmersiveMode()
 
         prefs = ServerPrefs(this)
-        api = ApiClient({ prefs.baseUrl }, { prefs.authToken })
+        api = ApiClient(this, { prefs.baseUrl }, { prefs.authToken })
+        updater = AppUpdater(this) { prefs.baseUrl }
 
         setupAuthUi()
         setupList()
-        setupColorFilters()
         setupActions()
 
         refreshScreenState()
+        checkForUpdates(silent = true)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -219,29 +236,302 @@ class MainActivity : AppCompatActivity() {
             onClick = { bottle -> openBottleForm(existing = bottle) },
             onAdjust = { bottle, delta -> adjustBottle(bottle, delta) }
         )
-        binding.bottleRecycler.layoutManager = GridLayoutManager(this, 2)
+        binding.bottleRecycler.layoutManager = LinearLayoutManager(this)
         binding.bottleRecycler.adapter = adapter
     }
 
-    private fun setupColorFilters() {
-        val filters: List<Triple<String, String, Int?>> =
-            listOf(Triple("", "Tous", null)) + WineColor.entries.map {
-                Triple(it.apiValue, it.labelFr, it.colorHex)
+    private fun renderDynamicFilters(filters: AvailableFilters) {
+        availableFilters = filters
+
+        // Clear any selected filter that is no longer available in stock
+        var needsReload = false
+        if (selectedColor.isNotEmpty() && filters.colors.none { it.equals(selectedColor, ignoreCase = true) }) {
+            selectedColor = ""
+            needsReload = true
+        }
+        if (selectedRegion.isNotEmpty() && filters.regions.none { it.equals(selectedRegion, ignoreCase = true) }) {
+            selectedRegion = ""
+            needsReload = true
+        }
+        if (selectedProducer.isNotEmpty() && filters.producers.none { it.equals(selectedProducer, ignoreCase = true) }) {
+            selectedProducer = ""
+            needsReload = true
+        }
+        if (selectedLocation.isNotEmpty() && filters.locations.none { it.equals(selectedLocation, ignoreCase = true) }) {
+            selectedLocation = ""
+            needsReload = true
+        }
+        if (selectedGiftedBy.isNotEmpty() && filters.giftedBy.none { it.equals(selectedGiftedBy, ignoreCase = true) }) {
+            selectedGiftedBy = ""
+            needsReload = true
+        }
+        if (selectedVintage != null && selectedVintage !in filters.vintages) {
+            selectedVintage = null
+            needsReload = true
+        }
+        if (onlyReadyToDrink && !filters.hasReadyToDrink) {
+            onlyReadyToDrink = false
+            needsReload = true
+        }
+        if (needsReload) {
+            loadBottles()
+            return
+        }
+
+        // 1. Dynamic Color strip (shown as soon as at least 1 color or ready-to-drink exists)
+        binding.colorFilterContainer.removeAllViews()
+        val showColorBar = filters.colors.isNotEmpty() || filters.hasReadyToDrink
+        binding.colorFilterScroll.visibility = if (showColorBar) View.VISIBLE else View.GONE
+        if (showColorBar) {
+            if (filters.colors.isNotEmpty()) {
+                val (allPill, allTv) = createPill("Tous", null) {
+                    selectedColor = ""
+                    loadBottles()
+                }
+                stylePill(allPill, allTv, selectedColor.isEmpty())
+                binding.colorFilterContainer.addView(allPill)
+
+                filters.colors.forEach { apiColor ->
+                    val wc = WineColor.fromApi(apiColor)
+                    val (pill, tv) = createPill(wc.labelFr, wc.colorHex) {
+                        selectedColor = if (selectedColor == wc.apiValue) "" else wc.apiValue
+                        loadBottles()
+                    }
+                    stylePill(pill, tv, selectedColor.equals(wc.apiValue, ignoreCase = true))
+                    binding.colorFilterContainer.addView(pill)
+                }
             }
 
-        binding.colorFilterContainer.removeAllViews()
-        filterPills.clear()
+            if (filters.hasReadyToDrink) {
+                val (readyPill, readyTv) = createPill("À boire", 0xFF7BE0A3.toInt()) {
+                    onlyReadyToDrink = !onlyReadyToDrink
+                    loadBottles()
+                }
+                styleAccentPill(readyPill, readyTv, onlyReadyToDrink, activeBg = 0xFF215B3E.toInt(), activeStroke = 0xFF4CAF7D.toInt())
+                binding.colorFilterContainer.addView(readyPill)
+            }
+        }
 
-        filters.forEach { (key, label, dotColor) ->
-            val (pill, textView) = createPill(label, dotColor) {
-                selectedColor = key
-                updateFilterStyles()
+        // 2. Dynamic Region strip (only available regions: Bordeaux, Côtes du Rhône, …)
+        binding.regionFilterContainer.removeAllViews()
+        val showRegions = filters.regions.isNotEmpty()
+        binding.regionFilterScroll.visibility = if (showRegions) View.VISIBLE else View.GONE
+        if (showRegions) {
+            val (allRegPill, allRegTv) = createPill("Toutes régions", null) {
+                selectedRegion = ""
                 loadBottles()
             }
-            filterPills[key] = pill to textView
-            binding.colorFilterContainer.addView(pill)
+            styleAccentPill(allRegPill, allRegTv, selectedRegion.isEmpty(), activeBg = 0xFF5A3B22.toInt(), activeStroke = 0xFFDFB976.toInt())
+            binding.regionFilterContainer.addView(allRegPill)
+
+            filters.regions.forEach { reg ->
+                val active = selectedRegion.equals(reg, ignoreCase = true)
+                val (pill, tv) = createPill(reg, null) {
+                    selectedRegion = if (active) "" else reg
+                    loadBottles()
+                }
+                styleAccentPill(pill, tv, active, activeBg = 0xFF5A3B22.toInt(), activeStroke = 0xFFDFB976.toInt())
+                binding.regionFilterContainer.addView(pill)
+            }
         }
-        updateFilterStyles()
+
+        // 3. "Filtres" button next to search (always visible since sort is always available)
+        binding.moreFiltersBtn.visibility = View.VISIBLE
+        val extraActiveCount = listOf(
+            selectedProducer.isNotEmpty(),
+            selectedLocation.isNotEmpty(),
+            selectedGiftedBy.isNotEmpty(),
+            selectedVintage != null,
+            onlyReadyToDrink,
+            selectedSort != BottleSort.RECENT
+        ).count { it }
+        binding.moreFiltersText.text = if (extraActiveCount > 0) "Filtres ($extraActiveCount)" else "Filtres"
+    }
+
+    private fun openFiltersDialog() {
+        val dlg = DialogFiltersBinding.inflate(LayoutInflater.from(this))
+        var tmpSort = selectedSort
+        var tmpRegion = selectedRegion
+        var tmpProducer = selectedProducer
+        var tmpLocation = selectedLocation
+        var tmpGiftedBy = selectedGiftedBy
+        var tmpVintage = selectedVintage
+        var tmpReady = onlyReadyToDrink
+
+        fun rebuildModalPills() {
+            // Sort
+            dlg.filterSortContainer.removeAllViews()
+            BottleSort.entries.forEach { sortOpt ->
+                val active = tmpSort == sortOpt
+                val (p, tv) = createPill(sortOpt.labelFr, null) {
+                    tmpSort = sortOpt
+                    rebuildModalPills()
+                }
+                styleAccentPill(p, tv, active, activeBg = 0xFF5A3B22.toInt(), activeStroke = 0xFFDFB976.toInt())
+                dlg.filterSortContainer.addView(p)
+            }
+
+            // Regions
+            dlg.filterRegionContainer.removeAllViews()
+            if (availableFilters.regions.isNotEmpty()) {
+                dlg.filterRegionSection.visibility = View.VISIBLE
+                val (allPill, allTv) = createPill("Toutes", null) {
+                    tmpRegion = ""
+                    rebuildModalPills()
+                }
+                stylePill(allPill, allTv, tmpRegion.isEmpty())
+                dlg.filterRegionContainer.addView(allPill)
+
+                availableFilters.regions.forEach { reg ->
+                    val active = tmpRegion.equals(reg, ignoreCase = true)
+                    val (p, tv) = createPill(reg, null) {
+                        tmpRegion = if (active) "" else reg
+                        rebuildModalPills()
+                    }
+                    stylePill(p, tv, active)
+                    dlg.filterRegionContainer.addView(p)
+                }
+            } else {
+                dlg.filterRegionSection.visibility = View.GONE
+            }
+
+            // Producers
+            dlg.filterProducerContainer.removeAllViews()
+            if (availableFilters.producers.isNotEmpty()) {
+                dlg.filterProducerSection.visibility = View.VISIBLE
+                val (allPill, allTv) = createPill("Tous", null) {
+                    tmpProducer = ""
+                    rebuildModalPills()
+                }
+                stylePill(allPill, allTv, tmpProducer.isEmpty())
+                dlg.filterProducerContainer.addView(allPill)
+
+                availableFilters.producers.forEach { prod ->
+                    val active = tmpProducer.equals(prod, ignoreCase = true)
+                    val (p, tv) = createPill(prod, null) {
+                        tmpProducer = if (active) "" else prod
+                        rebuildModalPills()
+                    }
+                    stylePill(p, tv, active)
+                    dlg.filterProducerContainer.addView(p)
+                }
+            } else {
+                dlg.filterProducerSection.visibility = View.GONE
+            }
+
+            // Locations
+            dlg.filterLocationContainer.removeAllViews()
+            if (availableFilters.locations.isNotEmpty()) {
+                dlg.filterLocationSection.visibility = View.VISIBLE
+                val (allPill, allTv) = createPill("Tous", null) {
+                    tmpLocation = ""
+                    rebuildModalPills()
+                }
+                stylePill(allPill, allTv, tmpLocation.isEmpty())
+                dlg.filterLocationContainer.addView(allPill)
+
+                availableFilters.locations.forEach { loc ->
+                    val active = tmpLocation.equals(loc, ignoreCase = true)
+                    val (p, tv) = createPill(loc, null) {
+                        tmpLocation = if (active) "" else loc
+                        rebuildModalPills()
+                    }
+                    stylePill(p, tv, active)
+                    dlg.filterLocationContainer.addView(p)
+                }
+            } else {
+                dlg.filterLocationSection.visibility = View.GONE
+            }
+
+            // Vintages
+            dlg.filterVintageContainer.removeAllViews()
+            if (availableFilters.vintages.isNotEmpty()) {
+                dlg.filterVintageSection.visibility = View.VISIBLE
+                val (allPill, allTv) = createPill("Toutes", null) {
+                    tmpVintage = null
+                    rebuildModalPills()
+                }
+                stylePill(allPill, allTv, tmpVintage == null)
+                dlg.filterVintageContainer.addView(allPill)
+
+                availableFilters.vintages.forEach { year ->
+                    val active = tmpVintage == year
+                    val (p, tv) = createPill(year.toString(), null) {
+                        tmpVintage = if (active) null else year
+                        rebuildModalPills()
+                    }
+                    stylePill(p, tv, active)
+                    dlg.filterVintageContainer.addView(p)
+                }
+            } else {
+                dlg.filterVintageSection.visibility = View.GONE
+            }
+
+            // Gifted By
+            dlg.filterGiftedByContainer.removeAllViews()
+            if (availableFilters.giftedBy.isNotEmpty()) {
+                dlg.filterGiftedBySection.visibility = View.VISIBLE
+                val (allPill, allTv) = createPill("Tous", null) {
+                    tmpGiftedBy = ""
+                    rebuildModalPills()
+                }
+                stylePill(allPill, allTv, tmpGiftedBy.isEmpty())
+                dlg.filterGiftedByContainer.addView(allPill)
+
+                availableFilters.giftedBy.forEach { g ->
+                    val active = tmpGiftedBy.equals(g, ignoreCase = true)
+                    val (p, tv) = createPill(g, null) {
+                        tmpGiftedBy = if (active) "" else g
+                        rebuildModalPills()
+                    }
+                    stylePill(p, tv, active)
+                    dlg.filterGiftedByContainer.addView(p)
+                }
+            } else {
+                dlg.filterGiftedBySection.visibility = View.GONE
+            }
+
+            // Ready to drink
+            dlg.filterReadyContainer.removeAllViews()
+            if (availableFilters.hasReadyToDrink) {
+                dlg.filterReadySection.visibility = View.VISIBLE
+                val (p, tv) = createPill("À boire maintenant", 0xFF7BE0A3.toInt()) {
+                    tmpReady = !tmpReady
+                    rebuildModalPills()
+                }
+                styleAccentPill(p, tv, tmpReady, activeBg = 0xFF215B3E.toInt(), activeStroke = 0xFF4CAF7D.toInt())
+                dlg.filterReadyContainer.addView(p)
+            } else {
+                dlg.filterReadySection.visibility = View.GONE
+            }
+        }
+
+        rebuildModalPills()
+        val dialog = showRoundedDialog(dlg.root, widthRatio = 0.90)
+
+        dlg.filterResetBtn.setOnClickListener {
+            selectedColor = ""
+            selectedRegion = ""
+            selectedProducer = ""
+            selectedLocation = ""
+            selectedGiftedBy = ""
+            selectedVintage = null
+            onlyReadyToDrink = false
+            selectedSort = BottleSort.RECENT
+            dialog.dismiss()
+            loadBottles()
+        }
+        dlg.filterApplyBtn.setOnClickListener {
+            selectedSort = tmpSort
+            selectedRegion = tmpRegion
+            selectedProducer = tmpProducer
+            selectedLocation = tmpLocation
+            selectedGiftedBy = tmpGiftedBy
+            selectedVintage = tmpVintage
+            onlyReadyToDrink = tmpReady
+            dialog.dismiss()
+            loadBottles()
+        }
     }
 
     private fun createPill(
@@ -254,20 +544,20 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             isClickable = true
             isFocusable = true
-            setPadding(dp(14), 0, dp(14), 0)
+            setPadding(dp(18), 0, dp(18), 0)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-                dp(40)
+                dp(48)
             ).apply {
-                marginEnd = dp(8)
+                marginEnd = dp(10)
             }
             setOnClickListener { onClick() }
         }
 
         if (dotColor != null) {
             val dot = View(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(8), dp(8)).apply {
-                    marginEnd = dp(7)
+                layoutParams = LinearLayout.LayoutParams(dp(10), dp(10)).apply {
+                    marginEnd = dp(8)
                 }
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
@@ -279,7 +569,7 @@ class MainActivity : AppCompatActivity() {
 
         val tv = TextView(this).apply {
             text = label
-            textSize = 14f
+            textSize = 16f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
         pill.addView(tv)
@@ -287,11 +577,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun stylePill(pill: LinearLayout, tv: TextView, active: Boolean) {
+        styleAccentPill(pill, tv, active, activeBg = 0xFFA8294A.toInt(), activeStroke = 0xFFD44E70.toInt())
+    }
+
+    private fun styleAccentPill(
+        pill: LinearLayout,
+        tv: TextView,
+        active: Boolean,
+        activeBg: Int,
+        activeStroke: Int
+    ) {
         pill.background = GradientDrawable().apply {
-            cornerRadius = dp(20).toFloat()
+            cornerRadius = dp(24).toFloat()
             if (active) {
-                setColor(0xFFA8294A.toInt())
-                setStroke(dp(1), 0xFFD44E70.toInt())
+                setColor(activeBg)
+                setStroke(dp(1), activeStroke)
             } else {
                 setColor(0xFF1C1519.toInt())
                 setStroke(dp(1), 0xFF32262D.toInt())
@@ -300,17 +600,18 @@ class MainActivity : AppCompatActivity() {
         tv.setTextColor(if (active) Color.WHITE else 0xFFC5B4BD.toInt())
     }
 
-    private fun updateFilterStyles() {
-        filterPills.forEach { (key, pair) ->
-            stylePill(pair.first, pair.second, key == selectedColor)
-        }
-    }
-
     private fun setupActions() {
         binding.addBtn.setOnClickListener { startQrScanSession("add") }
         binding.removeBtn.setOnClickListener { startQrScanSession("remove") }
         binding.settingsBtn.setOnClickListener { openSettingsDialog() }
-        binding.refreshBtn.setOnClickListener { loadBottles() }
+        binding.moreFiltersBtn.setOnClickListener { openFiltersDialog() }
+        binding.refreshBtn.setOnClickListener {
+            loadBottles()
+            checkForUpdates(silent = true)
+        }
+        binding.updateInstallBtn.setOnClickListener {
+            availableUpdate?.let { startUpdateDownload(it) }
+        }
 
         binding.searchInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -333,6 +634,13 @@ class MainActivity : AppCompatActivity() {
                 api.listBottles(
                     query = query,
                     color = selectedColor,
+                    region = selectedRegion,
+                    producer = selectedProducer,
+                    location = selectedLocation,
+                    giftedBy = selectedGiftedBy,
+                    vintage = selectedVintage,
+                    readyToDrink = onlyReadyToDrink,
+                    sort = selectedSort.apiValue,
                     inStockOnly = !prefs.showEmptyBottles
                 )
             }.onSuccess { res ->
@@ -342,6 +650,7 @@ class MainActivity : AppCompatActivity() {
                 binding.statsText.text = "${res.totalBottles} $bottleWord  •  ${res.totalRefs} $refWord"
                 adapter.submitList(res.bottles)
                 binding.emptyContainer.visibility = if (res.bottles.isEmpty()) View.VISIBLE else View.GONE
+                renderDynamicFilters(res.availableFilters)
             }.onFailure { err ->
                 if (err is UnauthorizedException) {
                     handleUnauthorized()
@@ -366,15 +675,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showRoundedDialog(view: View, widthRatio: Double? = null): AlertDialog {
-        val dialog = AlertDialog.Builder(this)
-            .setView(view)
-            .setCancelable(true)
-            .create()
+    private fun showRoundedDialog(view: View, widthRatio: Double? = null): AppCompatDialog {
+        val dialog = AppCompatDialog(this, R.style.Theme_CaveAVin_Dialog)
+        dialog.supportRequestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.setContentView(view)
+        dialog.setCancelable(true)
+        dialog.setCanceledOnTouchOutside(true)
         dialog.setOnDismissListener { enableImmersiveMode() }
         dialog.show()
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            decorView.setBackgroundColor(Color.TRANSPARENT)
+            decorView.setPadding(0, 0, 0, 0)
             if (widthRatio != null) {
                 setLayout(
                     (resources.displayMetrics.widthPixels * widthRatio).toInt(),
@@ -383,6 +695,83 @@ class MainActivity : AppCompatActivity() {
             }
         }
         return dialog
+    }
+
+    private fun showConfirmDialog(
+        title: String,
+        message: String,
+        confirmLabel: String,
+        onConfirm: () -> Unit
+    ) {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_modal)
+            setPadding(dp(28), dp(26), dp(28), dp(24))
+        }
+        container.addView(TextView(this).apply {
+            text = title
+            setTextColor(0xFFFAF4F6.toInt())
+            textSize = 23f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        })
+        container.addView(TextView(this).apply {
+            text = message
+            setTextColor(0xFFA8969F.toInt())
+            textSize = 17f
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) }
+        })
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(24) }
+        }
+        val cancelBtn = TextView(this).apply {
+            text = "Annuler"
+            setTextColor(0xFFD9CAD1.toInt())
+            textSize = 17f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            setBackgroundResource(R.drawable.bg_btn_secondary)
+            setPadding(dp(22), 0, dp(22), 0)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(48)
+            ).apply { marginEnd = dp(12) }
+        }
+        val confirmBtn = TextView(this).apply {
+            text = confirmLabel
+            setTextColor(Color.WHITE)
+            textSize = 17f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            setBackgroundResource(R.drawable.bg_btn_remove)
+            setPadding(dp(24), 0, dp(24), 0)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(48)
+            )
+        }
+        actions.addView(cancelBtn)
+        actions.addView(confirmBtn)
+        container.addView(actions)
+
+        val confirmDialog = showRoundedDialog(container, widthRatio = 0.86)
+        cancelBtn.setOnClickListener { confirmDialog.dismiss() }
+        confirmBtn.setOnClickListener {
+            confirmDialog.dismiss()
+            onConfirm()
+        }
     }
 
     private fun startQrScanSession(mode: String) {
@@ -403,9 +792,9 @@ class MainActivity : AppCompatActivity() {
                 qrBinding.qrManualBtn.text = "Saisie manuelle (sans scanner)"
             }
             qrBinding.qrUrlText.text = session.scanUrl
-            qrBinding.qrImage.setImageBitmap(QrCodeGenerator.generate(session.scanUrl, 360))
+            qrBinding.qrImage.setImageBitmap(QrCodeGenerator.generate(session.scanUrl, 420))
 
-            val dialog = showRoundedDialog(qrBinding.root)
+            val dialog = showRoundedDialog(qrBinding.root, widthRatio = 0.88)
             var pollJob: Job? = null
 
             qrBinding.qrManualBtn.setOnClickListener {
@@ -451,7 +840,7 @@ class MainActivity : AppCompatActivity() {
 
             val picker = DialogRemovePickerBinding.inflate(LayoutInflater.from(this@MainActivity))
             picker.pickerTitle.text = title
-            val dialog = showRoundedDialog(picker.root)
+            val dialog = showRoundedDialog(picker.root, widthRatio = 0.90)
             picker.pickerCancelBtn.setOnClickListener { dialog.dismiss() }
 
             list.forEach { bottle ->
@@ -462,15 +851,15 @@ class MainActivity : AppCompatActivity() {
                     isClickable = true
                     isFocusable = true
                     setBackgroundResource(R.drawable.bg_card)
-                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    setPadding(dp(18), dp(16), dp(18), dp(16))
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { bottomMargin = dp(8) }
+                    ).apply { bottomMargin = dp(10) }
                 }
 
                 val dot = View(this@MainActivity).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(12) }
+                    layoutParams = LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginEnd = dp(14) }
                     background = GradientDrawable().apply {
                         shape = GradientDrawable.OVAL
                         setColor(wineColor.colorHex)
@@ -485,7 +874,7 @@ class MainActivity : AppCompatActivity() {
                 val nameTv = TextView(this@MainActivity).apply {
                     text = bottle.effectiveName
                     setTextColor(0xFFFAF4F6.toInt())
-                    textSize = 16f
+                    textSize = 19f
                     typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 }
 
@@ -497,7 +886,7 @@ class MainActivity : AppCompatActivity() {
                 val subTv = TextView(this@MainActivity).apply {
                     text = subParts.joinToString(" • ").ifEmpty { wineColor.labelFr }
                     setTextColor(0xFFA8969F.toInt())
-                    textSize = 13f
+                    textSize = 15f
                 }
                 info.addView(nameTv)
                 info.addView(subTv)
@@ -505,10 +894,10 @@ class MainActivity : AppCompatActivity() {
                 val stockBadge = TextView(this@MainActivity).apply {
                     text = "−1  (${bottle.quantity})"
                     setTextColor(Color.WHITE)
-                    textSize = 14f
+                    textSize = 16f
                     typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                     setBackgroundResource(R.drawable.bg_btn_remove)
-                    setPadding(dp(14), dp(8), dp(14), dp(8))
+                    setPadding(dp(18), dp(10), dp(18), dp(10))
                 }
 
                 row.addView(dot)
@@ -599,7 +988,7 @@ class MainActivity : AppCompatActivity() {
         form.inputDrinkUntil.setText(seed.drinkUntil?.toString().orEmpty())
         form.inputNotes.setText(seed.notes)
 
-        val dialog = showRoundedDialog(form.root, widthRatio = 0.84)
+        val dialog = showRoundedDialog(form.root, widthRatio = 0.92)
 
         if (!isEdit && existingMatches.isNotEmpty()) {
             val match = existingMatches.first()
@@ -651,28 +1040,27 @@ class MainActivity : AppCompatActivity() {
         if (isEdit) {
             form.deleteBtn.visibility = View.VISIBLE
             form.deleteBtn.setOnClickListener {
-                AlertDialog.Builder(this)
-                    .setTitle("Supprimer cette fiche ?")
-                    .setMessage("Supprimer définitivement « ${existing!!.effectiveName} » ?")
-                    .setPositiveButton("Supprimer") { _, _ ->
-                        lifecycleScope.launch {
-                            runCatching { api.deleteBottle(existing.id) }
-                                .onSuccess {
+                showConfirmDialog(
+                    title = "Supprimer cette fiche ?",
+                    message = "Supprimer définitivement « ${existing!!.effectiveName} » ?",
+                    confirmLabel = "Supprimer"
+                ) {
+                    lifecycleScope.launch {
+                        runCatching { api.deleteBottle(existing.id) }
+                            .onSuccess {
+                                dialog.dismiss()
+                                loadBottles()
+                            }
+                            .onFailure { err ->
+                                if (err is UnauthorizedException) {
                                     dialog.dismiss()
-                                    loadBottles()
+                                    handleUnauthorized()
+                                } else {
+                                    toast("Erreur : ${err.message}")
                                 }
-                                .onFailure { err ->
-                                    if (err is UnauthorizedException) {
-                                        dialog.dismiss()
-                                        handleUnauthorized()
-                                    } else {
-                                        toast("Erreur : ${err.message}")
-                                    }
-                                }
-                        }
+                            }
                     }
-                    .setNegativeButton("Annuler", null)
-                    .show()
+                }
             }
         }
 
@@ -733,7 +1121,7 @@ class MainActivity : AppCompatActivity() {
         form.serverUrlInput.setText(prefs.baseUrl)
         form.showEmptyCheck.isChecked = prefs.showEmptyBottles
 
-        val dialog = showRoundedDialog(form.root)
+        val dialog = showRoundedDialog(form.root, widthRatio = 0.88)
 
         if (prefs.isLoggedIn) {
             form.accountSection.visibility = View.VISIBLE
@@ -750,6 +1138,12 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        form.appVersionText.text = "Version ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})"
+        form.checkUpdateBtn.setOnClickListener {
+            dialog.dismiss()
+            checkForUpdates(silent = false)
+        }
+
         form.settingsCancelBtn.setOnClickListener { dialog.dismiss() }
         form.settingsSaveBtn.setOnClickListener {
             val url = form.serverUrlInput.text?.toString()?.trim().orEmpty()
@@ -759,6 +1153,65 @@ class MainActivity : AppCompatActivity() {
             prefs.showEmptyBottles = form.showEmptyCheck.isChecked
             dialog.dismiss()
             refreshScreenState()
+            checkForUpdates(silent = true)
+        }
+    }
+
+    // ==================== OTA UPDATES ====================
+
+    private fun checkForUpdates(silent: Boolean) {
+        lifecycleScope.launch {
+            runCatching { updater.fetchLatest() }
+                .onSuccess { release ->
+                    if (release != null && release.versionCode > BuildConfig.VERSION_CODE) {
+                        availableUpdate = release
+                        binding.updateBanner.visibility = View.VISIBLE
+                        binding.updateTitleText.text = "Mise à jour v${release.versionName} disponible"
+                        binding.updateSubtitleText.text =
+                            release.changelog.ifBlank { "Nouvelle version prête à installer." }
+                        if (!silent && !prefs.isLoggedIn) {
+                            startUpdateDownload(release)
+                        }
+                    } else {
+                        availableUpdate = null
+                        binding.updateBanner.visibility = View.GONE
+                        if (!silent) toast("Votre application est déjà à jour (v${BuildConfig.VERSION_NAME})")
+                    }
+                }
+                .onFailure { err ->
+                    if (!silent) toast("Vérification MAJ impossible : ${err.message}")
+                }
+        }
+    }
+
+    private fun startUpdateDownload(release: AppRelease) {
+        if (isDownloadingUpdate) return
+        if (updater.needsInstallPermission(this)) {
+            toast("Autorisez l'installation d'applications puis réessayez")
+            updater.openInstallPermissionSettings(this)
+            return
+        }
+
+        isDownloadingUpdate = true
+        binding.updateInstallBtn.isEnabled = false
+        binding.updateInstallBtn.text = "0 %"
+
+        lifecycleScope.launch {
+            runCatching {
+                updater.downloadAndVerify(this@MainActivity, release) { pct ->
+                    binding.updateInstallBtn.text = "$pct %"
+                }
+            }.onSuccess { apkFile ->
+                isDownloadingUpdate = false
+                binding.updateInstallBtn.isEnabled = true
+                binding.updateInstallBtn.text = "Installer"
+                updater.launchInstaller(this@MainActivity, apkFile)
+            }.onFailure { err ->
+                isDownloadingUpdate = false
+                binding.updateInstallBtn.isEnabled = true
+                binding.updateInstallBtn.text = "Mettre à jour"
+                toast("Erreur mise à jour : ${err.message}")
+            }
         }
     }
 

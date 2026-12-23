@@ -38,6 +38,14 @@ go run ./cmd/server -port=8080 -db=./cave.db -admin-user=baptiste -admin-passwor
 cd android
 export JAVA_HOME="/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
 export ANDROID_HOME="$HOME/Library/Android/sdk"
-./gradlew assembleDebug
-./gradlew installDebug
+./gradlew assembleRelease
 ```
+
+### Publier une mise à jour OTA vers toutes les tablettes
+1. Incrémente `versionCode` et `versionName` dans `android/app/build.gradle.kts`.
+2. Lance le script (ou uploade `android/app/build/outputs/apk/release/app-release.apk` depuis `https://<ton-domaine>/admin`) :
+```bash
+./scripts/publish-apk.sh https://<ton-domaine> baptiste "Description des nouveautés"
+```
+> **Important :** sauvegarde `android/release.keystore` et `android/keystore.properties` (non suivis par Git). Toutes les mises à jour futures doivent être signées avec cette même clé pour pouvoir s'installer par-dessus l'appli existante.
+

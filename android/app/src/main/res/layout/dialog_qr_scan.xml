@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="460dp"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@drawable/bg_modal"
     android:gravity="center_horizontal"
     android:orientation="vertical"
-    android:padding="28dp">
+    android:padding="32dp">
 
     <LinearLayout
         android:layout_width="wrap_content"
@@ -14,11 +15,11 @@
         android:orientation="horizontal">
 
         <ImageView
-            android:layout_width="24dp"
-            android:layout_height="24dp"
-            android:layout_marginEnd="10dp"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_marginEnd="12dp"
             android:contentDescription="QR"
-            android:src="@drawable/ic_qr" />
+            app:srcCompat="@drawable/ic_qr" />
 
         <TextView
             android:id="@+id/qrTitle"
@@ -26,25 +27,25 @@
             android:layout_height="wrap_content"
             android:fontFamily="sans-serif-medium"
             android:textColor="#FAF4F6"
-            android:textSize="22sp" />
+            android:textSize="26sp" />
     </LinearLayout>
 
     <TextView
         android:id="@+id/qrHint"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="10dp"
         android:gravity="center"
         android:text="Scannez ce QR code avec votre téléphone pour lire le code-barres de la bouteille."
         android:textColor="#A8969F"
-        android:textSize="14sp" />
+        android:textSize="17sp" />
 
     <FrameLayout
-        android:layout_width="268dp"
-        android:layout_height="268dp"
-        android:layout_marginTop="20dp"
+        android:layout_width="340dp"
+        android:layout_height="340dp"
+        android:layout_marginTop="24dp"
         android:background="@drawable/bg_qr_frame"
-        android:padding="12dp">
+        android:padding="16dp">
 
         <ImageView
             android:id="@+id/qrImage"
@@ -57,29 +58,31 @@
         android:id="@+id/qrStatusText"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="14dp"
+        android:layout_marginTop="18dp"
         android:background="@drawable/bg_pill_meta"
         android:fontFamily="sans-serif-medium"
-        android:paddingHorizontal="14dp"
-        android:paddingVertical="6dp"
+        android:paddingLeft="18dp"
+        android:paddingRight="18dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
         android:text="En attente du scan sur votre téléphone…"
         android:textColor="#DFB976"
-        android:textSize="13sp" />
+        android:textSize="16sp" />
 
     <TextView
         android:id="@+id/qrUrlText"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="10dp"
         android:gravity="center"
-        android:textColor="#6E5B64"
-        android:textSize="11sp" />
+        android:textColor="#7D6872"
+        android:textSize="13sp" />
 
     <TextView
         android:id="@+id/qrManualBtn"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:layout_marginTop="20dp"
+        android:layout_height="58dp"
+        android:layout_marginTop="24dp"
         android:background="@drawable/bg_btn_secondary"
         android:clickable="true"
         android:focusable="true"
@@ -87,20 +90,21 @@
         android:gravity="center"
         android:text="Saisie manuelle (sans scanner)"
         android:textColor="#FAF4F6"
-        android:textSize="15sp" />
+        android:textSize="18sp" />
 
     <TextView
         android:id="@+id/qrCancelBtn"
         android:layout_width="wrap_content"
-        android:layout_height="40dp"
-        android:layout_marginTop="8dp"
+        android:layout_height="48dp"
+        android:layout_marginTop="10dp"
         android:clickable="true"
         android:focusable="true"
         android:fontFamily="sans-serif-medium"
         android:gravity="center"
-        android:paddingHorizontal="24dp"
+        android:paddingLeft="28dp"
+        android:paddingRight="28dp"
         android:text="Fermer"
         android:textColor="#9E8C95"
-        android:textSize="15sp" />
+        android:textSize="18sp" />
 
 </LinearLayout>

@@ -13,6 +13,7 @@ import (
 	"caveavin/backend/internal/lookup"
 	"caveavin/backend/internal/model"
 	"caveavin/backend/internal/notify"
+	"caveavin/backend/internal/ota"
 	"caveavin/backend/internal/scan"
 	"caveavin/backend/internal/store"
 	"caveavin/backend/internal/web"
@@ -32,6 +33,7 @@ type Server struct {
 	lookup        *lookup.Service
 	scans         *scan.Manager
 	discord       *notify.DiscordNotifier
+	ota           *ota.Manager
 	publicBaseURL string
 	mux           *http.ServeMux
 }
@@ -41,6 +43,7 @@ func NewServer(
 	lkp *lookup.Service,
 	scans *scan.Manager,
 	discord *notify.DiscordNotifier,
+	otaMgr *ota.Manager,
 	publicBaseURL string,
 ) *Server {
 	s := &Server{
@@ -48,6 +51,7 @@ func NewServer(
 		lookup:        lkp,
 		scans:         scans,
 		discord:       discord,
+		ota:           otaMgr,
 		publicBaseURL: strings.TrimRight(strings.TrimSpace(publicBaseURL), "/"),
 		mux:           http.NewServeMux(),
 	}
@@ -74,9 +78,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /admin", s.handleAdminPage)
 	s.mux.HandleFunc("GET /scan/{id}", s.handleScanPage)
 
-	// Public Auth & Account Request
+	// Public Auth, Account Request & OTA App Updates
 	s.mux.HandleFunc("POST /api/auth/login", s.handleLogin)
 	s.mux.HandleFunc("POST /api/account-requests", s.handleCreateAccountRequest)
+	s.mux.HandleFunc("GET /api/app/latest", s.handleAppLatest)
+	s.mux.HandleFunc("GET /api/app/latest.apk", s.handleAppDownloadAPK)
 
 	// Authenticated Auth
 	s.mux.Handle("GET /api/auth/me", s.requireAuth(s.handleMe))
@@ -103,6 +109,7 @@ func (s *Server) routes() {
 	s.mux.Handle("DELETE /api/admin/users/{id}", s.requireAdmin(s.handleAdminDeleteUser))
 	s.mux.Handle("GET /api/admin/requests", s.requireAdmin(s.handleAdminListRequests))
 	s.mux.Handle("POST /api/admin/requests/{id}/reject", s.requireAdmin(s.handleAdminRejectRequest))
+	s.mux.Handle("POST /api/admin/app/release", s.requireAdmin(s.handleAdminUploadRelease))
 }
 
 // --- Middleware ---
@@ -390,6 +397,83 @@ func (s *Server) handleAdminRejectRequest(w http.ResponseWriter, r *http.Request
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// --- OTA App Releases ---
+
+func (s *Server) handleAppLatest(w http.ResponseWriter, r *http.Request) {
+	if s.ota == nil {
+		writeError(w, http.StatusNotFound, "no release published")
+		return
+	}
+	meta, err := s.ota.Latest()
+	if err != nil {
+		if errors.Is(err, ota.ErrNoRelease) {
+			writeError(w, http.StatusNotFound, "no release published")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	out := *meta
+	out.APKURL = s.resolvePublicBaseURL(r) + "/api/app/latest.apk"
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) handleAppDownloadAPK(w http.ResponseWriter, r *http.Request) {
+	if s.ota == nil {
+		writeError(w, http.StatusNotFound, "no release published")
+		return
+	}
+	meta, err := s.ota.Latest()
+	if err != nil {
+		writeError(w, http.StatusNotFound, "no release published")
+		return
+	}
+	filename := "caveavin-" + strings.ReplaceAll(meta.VersionName, " ", "_") + ".apk"
+	w.Header().Set("Content-Type", "application/vnd.android.package-archive")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
+	w.Header().Set("Cache-Control", "no-store")
+	http.ServeFile(w, r, s.ota.APKPath())
+}
+
+func (s *Server) handleAdminUploadRelease(w http.ResponseWriter, r *http.Request) {
+	if s.ota == nil {
+		writeError(w, http.StatusInternalServerError, "OTA manager not configured")
+		return
+	}
+	if err := r.ParseMultipartForm(105 << 20); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid multipart form: "+err.Error())
+		return
+	}
+
+	versionCode, err := strconv.Atoi(strings.TrimSpace(r.FormValue("version_code")))
+	if err != nil || versionCode <= 0 {
+		writeError(w, http.StatusBadRequest, "version_code must be a positive integer")
+		return
+	}
+	versionName := strings.TrimSpace(r.FormValue("version_name"))
+	changelog := strings.TrimSpace(r.FormValue("changelog"))
+
+	file, _, err := r.FormFile("apk")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "apk file field is required")
+		return
+	}
+	defer file.Close()
+
+	meta, err := s.ota.SaveRelease(versionCode, versionName, changelog, file)
+	if err != nil {
+		if errors.Is(err, ota.ErrInvalidInput) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	out := *meta
+	out.APKURL = s.resolvePublicBaseURL(r) + "/api/app/latest.apk"
+	writeJSON(w, http.StatusCreated, out)
+}
+
 // --- Bottles (scoped to current user) ---
 
 func (s *Server) handleListBottles(w http.ResponseWriter, r *http.Request) {
@@ -400,11 +484,32 @@ func (s *Server) handleListBottles(w http.ResponseWriter, r *http.Request) {
 		inStockOnly = raw != "false" && raw != "0"
 	}
 
+	var vintage *int
+	if raw := strings.TrimSpace(q.Get("vintage")); raw != "" {
+		if v, err := strconv.Atoi(raw); err == nil {
+			vintage = &v
+		}
+	}
+	readyToDrink := q.Get("ready") == "true" || q.Get("ready") == "1"
+
 	bottles, err := s.store.ListBottles(r.Context(), u.ID, model.BottleFilter{
-		Query:       q.Get("q"),
-		Color:       q.Get("color"),
-		InStockOnly: inStockOnly,
+		Query:        q.Get("q"),
+		Color:        q.Get("color"),
+		Region:       q.Get("region"),
+		Producer:     q.Get("producer"),
+		Location:     q.Get("location"),
+		GiftedBy:     q.Get("gifted_by"),
+		Vintage:      vintage,
+		ReadyToDrink: readyToDrink,
+		InStockOnly:  inStockOnly,
+		Sort:         q.Get("sort"),
 	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	availableFilters, err := s.store.ListAvailableFilters(r.Context(), u.ID, inStockOnly)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -416,9 +521,10 @@ func (s *Server) handleListBottles(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"bottles":       bottles,
-		"total_bottles": totalCount,
-		"total_refs":    len(bottles),
+		"bottles":           bottles,
+		"total_bottles":     totalCount,
+		"total_refs":        len(bottles),
+		"available_filters": availableFilters,
 	})
 }
 

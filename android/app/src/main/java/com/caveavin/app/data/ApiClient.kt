@@ -1,12 +1,13 @@
 package com.caveavin.app.data
 
+import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.HttpUrl
+import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -15,17 +16,22 @@ import java.util.concurrent.TimeUnit
 class UnauthorizedException(message: String) : IOException(message)
 
 class ApiClient(
+    context: Context,
     private val baseUrlProvider: () -> String,
     private val tokenProvider: () -> String
 ) {
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .writeTimeout(10, TimeUnit.SECONDS)
-        .build()
+    private val client: OkHttpClient = Tls12Compat.apply(
+        context.applicationContext,
+        OkHttpClient.Builder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .writeTimeout(10, TimeUnit.SECONDS)
+    ).build()
 
-    private val jsonMedia = "application/json; charset=utf-8".toMediaType()
+    private val jsonMedia = MediaType.parse("application/json; charset=utf-8")
+
+    private fun jsonBody(raw: String): RequestBody = RequestBody.create(jsonMedia, raw)
 
     private fun baseUrl(): String {
         val raw = baseUrlProvider().trim().trimEnd('/')
@@ -50,7 +56,7 @@ class ApiClient(
             .put("password", password)
             .toString()
         val req = requestBuilder(baseUrl() + "/api/auth/login", withAuth = false)
-            .post(payload.toRequestBody(jsonMedia))
+            .post(jsonBody(payload))
             .build()
         val obj = JSONObject(execute(req))
         LoginResult(
@@ -66,7 +72,7 @@ class ApiClient(
 
     suspend fun logout() = withContext(Dispatchers.IO) {
         val req = requestBuilder(baseUrl() + "/api/auth/logout")
-            .post("".toRequestBody(jsonMedia))
+            .post(jsonBody(""))
             .build()
         runCatching { execute(req) }
         Unit
@@ -80,7 +86,7 @@ class ApiClient(
                 .put("message", message.trim())
                 .toString()
             val req = requestBuilder(baseUrl() + "/api/account-requests", withAuth = false)
-                .post(payload.toRequestBody(jsonMedia))
+                .post(jsonBody(payload))
                 .build()
             execute(req)
             Unit
@@ -89,15 +95,29 @@ class ApiClient(
     suspend fun listBottles(
         query: String = "",
         color: String = "",
+        region: String = "",
+        producer: String = "",
+        location: String = "",
+        giftedBy: String = "",
+        vintage: Int? = null,
+        readyToDrink: Boolean = false,
+        sort: String = "",
         inStockOnly: Boolean = true
     ): BottleListResult = withContext(Dispatchers.IO) {
-        val parsed = (baseUrl() + "/api/bottles").toHttpUrlOrNull()
+        val parsed = HttpUrl.parse(baseUrl() + "/api/bottles")
             ?: throw IOException("URL du serveur invalide : ${baseUrl()}")
         val url = parsed.newBuilder()
             .addQueryParameter("in_stock", inStockOnly.toString())
             .apply {
                 if (query.isNotBlank()) addQueryParameter("q", query.trim())
                 if (color.isNotBlank()) addQueryParameter("color", color)
+                if (region.isNotBlank()) addQueryParameter("region", region)
+                if (producer.isNotBlank()) addQueryParameter("producer", producer)
+                if (location.isNotBlank()) addQueryParameter("location", location)
+                if (giftedBy.isNotBlank()) addQueryParameter("gifted_by", giftedBy)
+                if (vintage != null) addQueryParameter("vintage", vintage.toString())
+                if (readyToDrink) addQueryParameter("ready", "true")
+                if (sort.isNotBlank() && sort != BottleSort.RECENT.apiValue) addQueryParameter("sort", sort)
             }
             .build()
 
@@ -113,23 +133,38 @@ class ApiClient(
                 add(parseBottle(arr.getJSONObject(i)))
             }
         }
+        val filtersObj = obj.optJSONObject("available_filters")
+        val available = if (filtersObj != null) {
+            parseAvailableFilters(filtersObj)
+        } else {
+            AvailableFilters(
+                colors = list.map { it.color }.distinct(),
+                regions = list.mapNotNull { it.region.trim().takeIf { r -> r.isNotEmpty() } }.distinct().sorted(),
+                producers = list.mapNotNull { it.producer.trim().takeIf { p -> p.isNotEmpty() } }.distinct().sorted(),
+                locations = list.mapNotNull { it.location.trim().takeIf { l -> l.isNotEmpty() } }.distinct().sorted(),
+                giftedBy = list.mapNotNull { it.giftedBy.trim().takeIf { g -> g.isNotEmpty() } }.distinct().sorted(),
+                vintages = list.mapNotNull { it.vintage }.distinct().sortedDescending(),
+                hasReadyToDrink = false
+            )
+        }
         BottleListResult(
             bottles = list,
             totalBottles = obj.optInt("total_bottles", list.sumOf { it.quantity }),
-            totalRefs = obj.optInt("total_refs", list.size)
+            totalRefs = obj.optInt("total_refs", list.size),
+            availableFilters = available
         )
     }
 
     suspend fun createBottle(bottle: Bottle): Bottle = withContext(Dispatchers.IO) {
         val req = requestBuilder(baseUrl() + "/api/bottles")
-            .post(bottleToJson(bottle).toString().toRequestBody(jsonMedia))
+            .post(jsonBody(bottleToJson(bottle).toString()))
             .build()
         parseBottle(JSONObject(execute(req)))
     }
 
     suspend fun updateBottle(id: Long, bottle: Bottle): Bottle = withContext(Dispatchers.IO) {
         val req = requestBuilder("${baseUrl()}/api/bottles/$id")
-            .put(bottleToJson(bottle).toString().toRequestBody(jsonMedia))
+            .put(jsonBody(bottleToJson(bottle).toString()))
             .build()
         parseBottle(JSONObject(execute(req)))
     }
@@ -137,7 +172,7 @@ class ApiClient(
     suspend fun adjustQuantity(id: Long, delta: Int): Bottle = withContext(Dispatchers.IO) {
         val payload = JSONObject().put("delta", delta).toString()
         val req = requestBuilder("${baseUrl()}/api/bottles/$id/adjust")
-            .post(payload.toRequestBody(jsonMedia))
+            .post(jsonBody(payload))
             .build()
         parseBottle(JSONObject(execute(req)))
     }
@@ -160,7 +195,7 @@ class ApiClient(
     suspend fun createScanSession(mode: String): ScanSession = withContext(Dispatchers.IO) {
         val payload = JSONObject().put("mode", mode).toString()
         val req = requestBuilder("${baseUrl()}/api/scan-sessions")
-            .post(payload.toRequestBody(jsonMedia))
+            .post(jsonBody(payload))
             .build()
         parseScanSession(JSONObject(execute(req)))
     }
@@ -174,18 +209,47 @@ class ApiClient(
 
     private fun execute(req: Request): String {
         client.newCall(req).execute().use { resp ->
-            val raw = resp.body?.string().orEmpty()
+            val raw = resp.body()?.string().orEmpty()
             if (!resp.isSuccessful) {
                 val msg = runCatching { JSONObject(raw).optString("error") }.getOrNull()
                     ?.takeIf { it.isNotBlank() }
-                    ?: "Erreur HTTP ${resp.code}"
-                if (resp.code == 401) {
+                    ?: "Erreur HTTP ${resp.code()}"
+                if (resp.code() == 401) {
                     throw UnauthorizedException(msg)
                 }
                 throw IOException(msg)
             }
             return raw
         }
+    }
+
+    private fun parseAvailableFilters(obj: JSONObject): AvailableFilters {
+        fun stringList(key: String): List<String> {
+            val arr = obj.optJSONArray(key) ?: return emptyList()
+            return buildList {
+                for (i in 0 until arr.length()) {
+                    val v = arr.optString(i, "").trim()
+                    if (v.isNotEmpty()) add(v)
+                }
+            }
+        }
+        val vintagesArr = obj.optJSONArray("vintages")
+        val vintages = buildList {
+            if (vintagesArr != null) {
+                for (i in 0 until vintagesArr.length()) {
+                    add(vintagesArr.optInt(i))
+                }
+            }
+        }
+        return AvailableFilters(
+            colors = stringList("colors"),
+            regions = stringList("regions"),
+            producers = stringList("producers"),
+            locations = stringList("locations"),
+            giftedBy = stringList("gifted_by"),
+            vintages = vintages,
+            hasReadyToDrink = obj.optBoolean("has_ready_to_drink", false)
+        )
     }
 
     private fun parseUser(obj: JSONObject): UserInfo = UserInfo(

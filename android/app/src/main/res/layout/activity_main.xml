@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#0F0B0D"
@@ -11,31 +12,33 @@
         android:id="@+id/authView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:padding="24dp"
+        android:padding="28dp"
         android:visibility="gone">
 
         <ImageButton
             android:id="@+id/authSettingsBtn"
-            android:layout_width="46dp"
-            android:layout_height="46dp"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
             android:layout_gravity="top|end"
             android:background="@drawable/bg_icon_circle"
             android:contentDescription="Paramètres serveur"
-            android:padding="12dp"
+            android:padding="15dp"
             android:scaleType="centerInside"
-            android:src="@drawable/ic_settings" />
+            app:srcCompat="@drawable/ic_settings" />
 
         <ScrollView
-            android:layout_width="520dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="center">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginLeft="24dp"
+                android:layout_marginRight="24dp"
                 android:background="@drawable/bg_modal"
                 android:orientation="vertical"
-                android:padding="28dp">
+                android:padding="34dp">
 
                 <!-- Brand Header -->
                 <LinearLayout
@@ -45,17 +48,17 @@
                     android:orientation="horizontal">
 
                     <FrameLayout
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
-                        android:layout_marginEnd="14dp"
+                        android:layout_width="60dp"
+                        android:layout_height="60dp"
+                        android:layout_marginEnd="16dp"
                         android:background="@drawable/bg_logo_badge">
 
                         <ImageView
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
                             android:layout_gravity="center"
                             android:contentDescription="@string/app_name"
-                            android:src="@drawable/ic_wine" />
+                            app:srcCompat="@drawable/ic_wine" />
                     </FrameLayout>
 
                     <LinearLayout
@@ -70,25 +73,26 @@
                             android:fontFamily="sans-serif-medium"
                             android:text="Ma Cave à Vin"
                             android:textColor="#FAF4F6"
-                            android:textSize="24sp" />
+                            android:textSize="30sp" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
                             android:text="Accédez à votre cave familiale"
                             android:textColor="#DFB976"
-                            android:textSize="13sp" />
+                            android:textSize="16sp" />
                     </LinearLayout>
                 </LinearLayout>
 
                 <!-- Segmented Tabs -->
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="46dp"
-                    android:layout_marginTop="20dp"
+                    android:layout_height="56dp"
+                    android:layout_marginTop="26dp"
                     android:background="@drawable/bg_input"
                     android:orientation="horizontal"
-                    android:padding="4dp">
+                    android:padding="5dp">
 
                     <TextView
                         android:id="@+id/tabLoginBtn"
@@ -101,7 +105,7 @@
                         android:gravity="center"
                         android:text="Se connecter"
                         android:textColor="#FFFFFF"
-                        android:textSize="15sp" />
+                        android:textSize="18sp" />
 
                     <TextView
                         android:id="@+id/tabRequestBtn"
@@ -114,7 +118,7 @@
                         android:gravity="center"
                         android:text="Demander un compte"
                         android:textColor="#A8969F"
-                        android:textSize="15sp" />
+                        android:textSize="18sp" />
                 </LinearLayout>
 
                 <!-- Login Panel -->
@@ -122,7 +126,7 @@
                     android:id="@+id/loginPanel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
+                    android:layout_marginTop="24dp"
                     android:orientation="vertical">
 
                     <TextView
@@ -137,7 +141,7 @@
 
                     <TextView
                         style="@style/FieldLabel"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="18dp"
                         android:text="Mot de passe" />
 
                     <EditText
@@ -150,8 +154,8 @@
                     <TextView
                         android:id="@+id/loginSubmitBtn"
                         android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:layout_marginTop="20dp"
+                        android:layout_height="60dp"
+                        android:layout_marginTop="26dp"
                         android:background="@drawable/bg_btn_primary"
                         android:clickable="true"
                         android:focusable="true"
@@ -159,7 +163,7 @@
                         android:gravity="center"
                         android:text="Connexion"
                         android:textColor="#FFFFFF"
-                        android:textSize="16sp" />
+                        android:textSize="20sp" />
                 </LinearLayout>
 
                 <!-- Account Request Panel -->
@@ -167,7 +171,7 @@
                     android:id="@+id/requestPanel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
+                    android:layout_marginTop="24dp"
                     android:orientation="vertical"
                     android:visibility="gone">
 
@@ -183,7 +187,7 @@
 
                     <TextView
                         style="@style/FieldLabel"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="16dp"
                         android:text="Identifiant souhaité" />
 
                     <EditText
@@ -194,7 +198,7 @@
 
                     <TextView
                         style="@style/FieldLabel"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="16dp"
                         android:text="Message (optionnel)" />
 
                     <EditText
@@ -205,17 +209,17 @@
                         android:gravity="top|start"
                         android:hint="Un petit mot pour l'administrateur…"
                         android:inputType="textMultiLine|textCapSentences"
-                        android:minLines="2"
-                        android:padding="12dp"
+                        android:minLines="3"
+                        android:padding="16dp"
                         android:textColor="#FAF4F6"
                         android:textColorHint="#6E5B64"
-                        android:textSize="15sp" />
+                        android:textSize="18sp" />
 
                     <TextView
                         android:id="@+id/reqSubmitBtn"
                         android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:layout_marginTop="18dp"
+                        android:layout_height="60dp"
+                        android:layout_marginTop="24dp"
                         android:background="@drawable/bg_btn_primary"
                         android:clickable="true"
                         android:focusable="true"
@@ -223,7 +227,7 @@
                         android:gravity="center"
                         android:text="Envoyer la demande"
                         android:textColor="#FFFFFF"
-                        android:textSize="16sp" />
+                        android:textSize="20sp" />
                 </LinearLayout>
 
                 <!-- Feedback Message -->
@@ -231,25 +235,25 @@
                     android:id="@+id/authStatusText"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
+                    android:layout_marginTop="18dp"
                     android:background="@drawable/bg_pill_meta"
-                    android:padding="12dp"
-                    android:textSize="14sp"
+                    android:padding="16dp"
+                    android:textSize="16sp"
                     android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/authServerHint"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
+                    android:layout_marginTop="18dp"
                     android:gravity="center"
-                    android:textColor="#6E5B64"
-                    android:textSize="12sp" />
+                    android:textColor="#7D6872"
+                    android:textSize="14sp" />
             </LinearLayout>
         </ScrollView>
     </FrameLayout>
 
-    <!-- ==================== MAIN CELLAR VIEW ==================== -->
+    <!-- ==================== MAIN CELLAR VIEW (PORTRAIT) ==================== -->
     <LinearLayout
         android:id="@+id/cellarView"
         android:layout_width="match_parent"
@@ -262,128 +266,145 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="#161013"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="24dp"
-            android:paddingVertical="16dp">
+            android:orientation="vertical"
+            android:paddingLeft="24dp"
+            android:paddingRight="24dp"
+            android:paddingTop="22dp"
+            android:paddingBottom="20dp">
 
-            <FrameLayout
-                android:layout_width="46dp"
-                android:layout_height="46dp"
-                android:layout_marginEnd="14dp"
-                android:background="@drawable/bg_logo_badge">
-
-                <ImageView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:layout_gravity="center"
-                    android:contentDescription="@string/app_name"
-                    android:src="@drawable/ic_wine" />
-            </FrameLayout>
-
+            <!-- Header Row 1: Brand + Utility Icons -->
             <LinearLayout
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-                <TextView
-                    android:id="@+id/headerTitle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-medium"
-                    android:letterSpacing="0.01"
-                    android:text="Ma Cave à Vin"
-                    android:textColor="#FAF4F6"
-                    android:textSize="24sp" />
+                <FrameLayout
+                    android:layout_width="58dp"
+                    android:layout_height="58dp"
+                    android:layout_marginEnd="16dp"
+                    android:background="@drawable/bg_logo_badge">
 
-                <TextView
-                    android:id="@+id/statsText"
-                    android:layout_width="wrap_content"
+                    <ImageView
+                        android:layout_width="30dp"
+                        android:layout_height="30dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/app_name"
+                        app:srcCompat="@drawable/ic_wine" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:fontFamily="sans-serif"
-                    android:text="Chargement…"
-                    android:textColor="#DFB976"
-                    android:textSize="14sp" />
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/headerTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-medium"
+                        android:maxLines="1"
+                        android:text="Ma Cave à Vin"
+                        android:textColor="#FAF4F6"
+                        android:textSize="32sp" />
+
+                    <TextView
+                        android:id="@+id/statsText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:fontFamily="sans-serif"
+                        android:text="Chargement…"
+                        android:textColor="#DFB976"
+                        android:textSize="18sp" />
+                </LinearLayout>
+
+                <ImageButton
+                    android:id="@+id/refreshBtn"
+                    android:layout_width="54dp"
+                    android:layout_height="54dp"
+                    android:layout_marginEnd="10dp"
+                    android:background="@drawable/bg_icon_circle"
+                    android:contentDescription="Actualiser"
+                    android:padding="14dp"
+                    android:scaleType="centerInside"
+                    app:srcCompat="@drawable/ic_refresh" />
+
+                <ImageButton
+                    android:id="@+id/settingsBtn"
+                    android:layout_width="54dp"
+                    android:layout_height="54dp"
+                    android:background="@drawable/bg_icon_circle"
+                    android:contentDescription="Paramètres"
+                    android:padding="14dp"
+                    android:scaleType="centerInside"
+                    app:srcCompat="@drawable/ic_settings" />
             </LinearLayout>
 
+            <!-- Header Row 2: Big Primary Action Buttons -->
             <LinearLayout
-                android:id="@+id/addBtn"
-                android:layout_width="wrap_content"
-                android:layout_height="46dp"
-                android:layout_marginEnd="10dp"
-                android:background="@drawable/bg_btn_primary"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:orientation="horizontal"
-                android:paddingHorizontal="22dp">
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:orientation="horizontal">
 
-                <ImageView
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
-                    android:layout_marginEnd="8dp"
-                    android:contentDescription="Ajouter"
-                    android:src="@drawable/ic_add" />
+                <LinearLayout
+                    android:id="@+id/addBtn"
+                    android:layout_width="0dp"
+                    android:layout_height="60dp"
+                    android:layout_marginEnd="12dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_btn_primary"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="horizontal">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="Ajouter"
-                    android:textColor="#FFFFFF"
-                    android:textSize="16sp" />
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:layout_marginEnd="10dp"
+                        android:contentDescription="Ajouter"
+                        app:srcCompat="@drawable/ic_add" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="Ajouter"
+                        android:textColor="#FFFFFF"
+                        android:textSize="20sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/removeBtn"
+                    android:layout_width="0dp"
+                    android:layout_height="60dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_btn_remove"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:layout_marginEnd="10dp"
+                        android:contentDescription="Retirer"
+                        app:srcCompat="@drawable/ic_remove" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="Retirer"
+                        android:textColor="#FFFFFF"
+                        android:textSize="20sp" />
+                </LinearLayout>
             </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/removeBtn"
-                android:layout_width="wrap_content"
-                android:layout_height="46dp"
-                android:layout_marginEnd="12dp"
-                android:background="@drawable/bg_btn_remove"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:orientation="horizontal"
-                android:paddingHorizontal="22dp">
-
-                <ImageView
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
-                    android:layout_marginEnd="8dp"
-                    android:contentDescription="Retirer"
-                    android:src="@drawable/ic_remove" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="Retirer"
-                    android:textColor="#FFFFFF"
-                    android:textSize="16sp" />
-            </LinearLayout>
-
-            <ImageButton
-                android:id="@+id/refreshBtn"
-                android:layout_width="46dp"
-                android:layout_height="46dp"
-                android:layout_marginEnd="8dp"
-                android:background="@drawable/bg_icon_circle"
-                android:contentDescription="Actualiser"
-                android:padding="12dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_refresh" />
-
-            <ImageButton
-                android:id="@+id/settingsBtn"
-                android:layout_width="46dp"
-                android:layout_height="46dp"
-                android:background="@drawable/bg_icon_circle"
-                android:contentDescription="Paramètres"
-                android:padding="12dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_settings" />
         </LinearLayout>
 
         <View
@@ -391,36 +412,39 @@
             android:layout_height="1dp"
             android:background="#261D22" />
 
+        <!-- Content Area -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:paddingHorizontal="22dp"
-            android:paddingTop="16dp">
+            android:paddingLeft="24dp"
+            android:paddingRight="24dp"
+            android:paddingTop="18dp">
 
+            <!-- Tall Search Bar + Dynamic Filters Button -->
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="56dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
                 <LinearLayout
                     android:layout_width="0dp"
-                    android:layout_height="46dp"
-                    android:layout_marginEnd="14dp"
+                    android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:background="@drawable/bg_input"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingHorizontal="14dp">
+                    android:paddingLeft="18dp"
+                    android:paddingRight="18dp">
 
                     <ImageView
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
-                        android:layout_marginEnd="10dp"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_marginEnd="12dp"
                         android:contentDescription="Rechercher"
-                        android:src="@drawable/ic_search" />
+                        app:srcCompat="@drawable/ic_search" />
 
                     <EditText
                         android:id="@+id/searchInput"
@@ -428,14 +452,55 @@
                         android:layout_height="match_parent"
                         android:layout_weight="1"
                         android:background="@null"
-                        android:hint="Rechercher un vin, domaine, millésime, emplacement…"
+                        android:hint="Rechercher vin, domaine, millésime…"
                         android:imeOptions="actionSearch"
                         android:inputType="text"
                         android:singleLine="true"
                         android:textColor="#FAF4F6"
                         android:textColorHint="#78646E"
-                        android:textSize="15sp" />
+                        android:textSize="18sp" />
                 </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/moreFiltersBtn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:layout_marginLeft="10dp"
+                    android:background="@drawable/bg_btn_secondary"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingLeft="18dp"
+                    android:paddingRight="18dp"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_marginRight="8dp"
+                        android:contentDescription="Filtres"
+                        app:srcCompat="@drawable/ic_filter" />
+
+                    <TextView
+                        android:id="@+id/moreFiltersText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="Filtres"
+                        android:textColor="#DFB976"
+                        android:textSize="16sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Dynamic Color Filter Pills (only available colors) -->
+            <HorizontalScrollView
+                android:id="@+id/colorFilterScroll"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:scrollbars="none"
+                android:visibility="gone">
 
                 <LinearLayout
                     android:id="@+id/colorFilterContainer"
@@ -443,19 +508,89 @@
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
                     android:orientation="horizontal" />
-            </LinearLayout>
+            </HorizontalScrollView>
+
+            <!-- Dynamic Region Filter Pills (only available regions: Bordeaux, Côtes du Rhône, …) -->
+            <HorizontalScrollView
+                android:id="@+id/regionFilterScroll"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:scrollbars="none"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/regionFilterContainer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
 
             <TextView
                 android:id="@+id/errorBanner"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="14dp"
                 android:background="@drawable/bg_card"
-                android:padding="14dp"
+                android:padding="16dp"
                 android:textColor="#FF9AA8"
-                android:textSize="14sp"
+                android:textSize="16sp"
                 android:visibility="gone" />
 
+            <!-- OTA Update Banner -->
+            <LinearLayout
+                android:id="@+id/updateBanner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/bg_pill_meta"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="16dp"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/updateTitleText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:textColor="#DFB976"
+                        android:textSize="18sp" />
+
+                    <TextView
+                        android:id="@+id/updateSubtitleText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:textColor="#C9B8C0"
+                        android:textSize="15sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/updateInstallBtn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="14dp"
+                    android:background="@drawable/bg_btn_primary"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:paddingLeft="20dp"
+                    android:paddingRight="20dp"
+                    android:text="Mettre à jour"
+                    android:textColor="#FFFFFF"
+                    android:textSize="16sp" />
+            </LinearLayout>
+
+            <!-- Bottle List (1 spacious column in portrait) -->
             <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
@@ -467,7 +602,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:clipToPadding="false"
-                    android:paddingBottom="18dp" />
+                    android:paddingBottom="24dp" />
 
                 <LinearLayout
                     android:id="@+id/emptyContainer"
@@ -476,31 +611,33 @@
                     android:layout_gravity="center"
                     android:gravity="center"
                     android:orientation="vertical"
+                    android:padding="24dp"
                     android:visibility="gone">
 
                     <ImageView
-                        android:layout_width="56dp"
-                        android:layout_height="56dp"
+                        android:layout_width="72dp"
+                        android:layout_height="72dp"
                         android:alpha="0.45"
                         android:contentDescription="Cave vide"
-                        android:src="@drawable/ic_wine" />
+                        app:srcCompat="@drawable/ic_wine" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="16dp"
                         android:fontFamily="sans-serif-medium"
                         android:text="Votre cave est vide"
                         android:textColor="#D9CAD1"
-                        android:textSize="20sp" />
+                        android:textSize="24sp" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:text="Appuyez sur « Ajouter » en haut à droite pour scanner ou enregistrer votre première bouteille."
+                        android:layout_marginTop="8dp"
+                        android:gravity="center"
+                        android:text="Appuyez sur « Ajouter » en haut pour scanner ou enregistrer votre première bouteille."
                         android:textColor="#8A7680"
-                        android:textSize="15sp" />
+                        android:textSize="18sp" />
                 </LinearLayout>
             </FrameLayout>
         </LinearLayout>

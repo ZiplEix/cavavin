@@ -36,10 +36,30 @@ data class Bottle(
         get() = displayName.trim().ifEmpty { name.trim() }
 }
 
+enum class BottleSort(val apiValue: String, val labelFr: String) {
+    RECENT("recent", "Récents"),
+    NAME("name", "Nom A–Z"),
+    VINTAGE_ASC("vintage_asc", "Millésime ↑"),
+    VINTAGE_DESC("vintage_desc", "Millésime ↓"),
+    DRINK_UNTIL("drink_until", "À boire d'abord"),
+    QUANTITY_DESC("quantity_desc", "Stock ↓")
+}
+
+data class AvailableFilters(
+    val colors: List<String> = emptyList(),
+    val regions: List<String> = emptyList(),
+    val producers: List<String> = emptyList(),
+    val locations: List<String> = emptyList(),
+    val giftedBy: List<String> = emptyList(),
+    val vintages: List<Int> = emptyList(),
+    val hasReadyToDrink: Boolean = false
+)
+
 data class BottleListResult(
     val bottles: List<Bottle>,
     val totalBottles: Int,
-    val totalRefs: Int
+    val totalRefs: Int,
+    val availableFilters: AvailableFilters = AvailableFilters()
 )
 
 data class BarcodeLookup(

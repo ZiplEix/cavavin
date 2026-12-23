@@ -363,6 +363,29 @@
             <tbody id="usersBody"></tbody>
           </table>
         </div>
+
+        <div class="card">
+          <h2>Mise à jour Android (OTA) <span id="otaBadge" class="pill">Aucune</span></h2>
+          <div id="otaCurrent" style="color:var(--muted);font-size:0.9rem;margin-bottom:14px;">Aucun APK publié pour l'instant.</div>
+          <form id="otaForm">
+            <div class="row-inline">
+              <div style="flex:1;">
+                <label for="otaVersionName">Version (ex. 0.2.0) *</label>
+                <input id="otaVersionName" type="text" placeholder="0.2.0" required />
+              </div>
+              <div style="flex:1;">
+                <label for="otaVersionCode">Version code *</label>
+                <input id="otaVersionCode" type="number" min="1" placeholder="2" required />
+              </div>
+            </div>
+            <label for="otaChangelog">Notes de version (optionnel)</label>
+            <input id="otaChangelog" type="text" placeholder="Ex. Mode portrait, interface agrandie…" />
+            <label for="otaFile">Fichier APK signé *</label>
+            <input id="otaFile" type="file" accept=".apk" required />
+            <button class="btn full" type="submit">Publier la mise à jour sur toutes les tablettes</button>
+            <div id="otaMsg" class="msg"></div>
+          </form>
+        </div>
       </div>
     </div>
   </div>
@@ -527,11 +550,62 @@
         }
       };
 
+      document.getElementById("otaForm").onsubmit = async (e) => {
+        e.preventDefault();
+        const msg = document.getElementById("otaMsg");
+        msg.className = "msg";
+        const fileInput = document.getElementById("otaFile");
+        if (!fileInput.files || !fileInput.files[0]) {
+          showMsg(msg, "Sélectionnez un fichier APK.", false);
+          return;
+        }
+        const fd = new FormData();
+        fd.append("version_name", document.getElementById("otaVersionName").value.trim());
+        fd.append("version_code", document.getElementById("otaVersionCode").value.trim());
+        fd.append("changelog", document.getElementById("otaChangelog").value.trim());
+        fd.append("apk", fileInput.files[0]);
+
+        try {
+          const res = await fetch("/api/admin/app/release", {
+            method: "POST",
+            credentials: "same-origin",
+            body: fd
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || "Erreur HTTP " + res.status);
+          showMsg(msg, "Version v" + data.version_name + " (code " + data.version_code + ") publiée !", true);
+          document.getElementById("otaForm").reset();
+          await loadOtaInfo();
+        } catch (err) {
+          showMsg(msg, err.message, false);
+        }
+      };
+
+      async function loadOtaInfo() {
+        const badge = document.getElementById("otaBadge");
+        const box = document.getElementById("otaCurrent");
+        try {
+          const r = await api("/api/app/latest");
+          const mb = (r.size_bytes / (1024 * 1024)).toFixed(1);
+          badge.textContent = "v" + r.version_name + " (#" + r.version_code + ")";
+          badge.className = "pill approved";
+          box.innerHTML =
+            "<strong>Version publiée :</strong> v" + escapeHtml(r.version_name) + " (code " + r.version_code + ") — " + mb + " Mo" +
+            (r.changelog ? "<br><span>" + escapeHtml(r.changelog) + "</span>" : "") +
+            '<br><a href="/api/app/latest.apk" style="color:var(--gold);">Télécharger l\'APK directement</a> (pratique pour installer sur une nouvelle tablette)';
+        } catch (_) {
+          badge.textContent = "Aucune";
+          badge.className = "pill";
+          box.textContent = "Aucun APK publié pour l'instant.";
+        }
+      }
+
       async function loadAdminData() {
         const [usersData, reqData] = await Promise.all([
           api("/api/admin/users"),
           api("/api/admin/requests")
         ]);
+        loadOtaInfo();
         const users = usersData.users || [];
         const requests = reqData.requests || [];
         const pending = requests.filter((r) => r.status === "pending");

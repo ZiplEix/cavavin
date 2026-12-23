@@ -16,7 +16,7 @@ services:
       # Webhook Discord pour recevoir les demandes de compte
       - DISCORD_WEBHOOK_URL=${DISCORD_WEBHOOK_URL:-}
       # Optionnel : forcer l'URL publique HTTPS (sinon détectée via X-Forwarded-Proto/Host)
-      # - PUBLIC_BASE_URL=https://cave.exemple.fr
+      # - PUBLIC_BASE_URL=https://cavavin.baptiste.zip
     networks:
       - dokploy-network
 

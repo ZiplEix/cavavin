@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"caveavin/backend/internal/api"
 	"caveavin/backend/internal/lookup"
 	"caveavin/backend/internal/notify"
+	"caveavin/backend/internal/ota"
 	"caveavin/backend/internal/scan"
 	"caveavin/backend/internal/store"
 )
@@ -64,10 +66,16 @@ func main() {
 		}
 	}
 
+	releasesDir := filepath.Join(filepath.Dir(*dbPath), "releases")
+	otaMgr, err := ota.NewManager(releasesDir)
+	if err != nil {
+		log.Fatalf("failed to init ota manager: %v", err)
+	}
+
 	lkp := lookup.NewService(st)
 	scans := scan.NewManager()
 	discord := notify.NewDiscordNotifier(*discordWebhook)
-	handler := api.NewServer(st, lkp, scans, discord, *publicURL)
+	handler := api.NewServer(st, lkp, scans, discord, otaMgr, *publicURL)
 
 	srv := &http.Server{
 		Addr:              addr,
