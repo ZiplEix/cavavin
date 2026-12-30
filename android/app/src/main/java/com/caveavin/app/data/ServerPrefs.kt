@@ -69,6 +69,6 @@ class ServerPrefs(context: Context) {
         private const val KEY_USERNAME = "auth_username"
         private const val KEY_DISPLAY_NAME = "auth_display_name"
         private const val KEY_ROLE = "auth_role"
-        const val DEFAULT_URL = "http://192.168.1.198:8080"
+        const val DEFAULT_URL = "https://cavavin.baptiste.zip"
     }
 }
